@@ -50,6 +50,7 @@ def environment(data):
         raise ValueError('Port desktop/gateway tidak valid.')
     env = os.environ.copy()
     env.setdefault('AGENMINI_TEAM_CHAT_ENGINE','loopback')
+    env.setdefault('AGENMINI_TELEGRAM_ENGINE','native')
     for name in ('PYTHONPATH','PYTHONHOME'):env.pop(name, None)
     env.update(DATA_DIR=str(data), WEB_HOST='127.0.0.1', WEB_PORT_INTERNAL=str(port),
                WEB_TLS='0', WEB_PASSWORD=secret(data, 'initial-password.txt'),

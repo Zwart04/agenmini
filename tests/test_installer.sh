@@ -38,7 +38,7 @@ chmod +x /mock/*
 export PATH=/mock:$PATH AGEN_OTOMATIS=1 AGEN_AI_PROFILE=router
 bash /src/dist/pasang-vps.sh > /tmp/install-output
 [[ -f /opt/agenmini/app/main.py && -f /opt/agenmini/.env ]]
-for file in Cargo.toml Cargo.lock native/{oauth,chat,acp}/src/main.rs; do test -f "/opt/agenmini/$file"; done
+for file in Cargo.toml Cargo.lock native/{oauth,chat,acp,telegram}/src/main.rs; do test -f "/opt/agenmini/$file"; done
 test ! -e /opt/agenmini/target
 grep -q 'TERPASANG' /tmp/install-output
 grep -q 'docker-ce' /tmp/apt-calls

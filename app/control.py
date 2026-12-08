@@ -640,7 +640,8 @@ async def select_local_model(request):
 @routes.post('/api/office/approval/{id}')
 async def office_approval(request):
     from . import agent
-    data=await request.json()
+    from .permissions import decision
+    ok = decision(await request.json())
     async with _approval_lock:
         task=db.one('SELECT * FROM office_tasks WHERE id=?',(int(request.match_info['id']),))
         if not task or task['status']!='waiting' or not task.get('approval_id'):
@@ -649,7 +650,7 @@ async def office_approval(request):
         token=office.start(task['target'],task['text'])
         response=None
         try:
-            response=await agent.resolve_approval(task['approval_id'],bool(data.get('ok')))
+            response=await agent.resolve_approval(task['approval_id'],ok)
             db.run('UPDATE office_tasks SET result=?,status=?,approval_id=?,updated_at=? WHERE id=?',(response['text'][:6000],office.outcome(response),response.get('approval',0),time.time(),task['id']))
         except Exception as exc:
             db.run("UPDATE office_tasks SET status='failed',result=?,updated_at=? WHERE id=?",(str(exc)[:500],time.time(),task['id']))
@@ -765,13 +766,13 @@ async def project_create(request):
 @routes.post('/api/projects/{id}/approval')
 async def project_approval(request):
     from . import project_jobs,office,agent
-    data=await request.json();pid=int(request.match_info['id'])
+    from .permissions import decision
+    ok=decision(await request.json());pid=int(request.match_info['id'])
     async with _approval_lock:
         job=db.one('SELECT * FROM project_jobs WHERE id=?',(pid,))
         if not job or job['status']!='waiting' or not job['approval_id']:raise ValueError('Tidak ada izin tertunda pada proyek ini.')
         approval=db.one('SELECT status FROM approvals WHERE id=?',(job['approval_id'],))
         if not approval or approval['status']!='menunggu':raise ValueError('Izin ini sudah ditindaklanjuti.')
-        ok=data.get('ok') is True
         response=await agent.resolve_approval(job['approval_id'],ok)
         current=db.one('SELECT status,approval_id FROM project_jobs WHERE id=?',(pid,))
         if current['status']=='waiting' and current['approval_id']==job['approval_id']:

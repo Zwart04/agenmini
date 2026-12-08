@@ -92,7 +92,7 @@ INTENTS = [
     ('build_website', r'\b(buat(?:kan|in)?|bikin(?:kan)?|desain|create|build)\b.{0,80}\b(website|landing\s?page|halaman\s+(web|html)|situs\s+web)\b', 'Buat HTML dengan build_website berisi brief singkat. Alat menyimpan, memeriksa dan mengirim berkas otomatis.'),
     ("write_file", r"\b(simpan|save|buat(?:kan)?|create)\b.{0,40}\b(berkas|file|\.txt|\.md|\.csv)",
      "Setelah informasinya didapat, simpan dengan write_file."),
-    ("read_file", r"\bbaca\s+ulang\b|\b(?:baca|read)\b.{0,30}\b(?:berkas|file)\b",
+    ("read_file", r"\bbaca\s+ulang\b|\b(?:baca|read)\b.{0,30}\b(?:berkas|file)\b|\b(?:baca|read)\s+[`\"']?[\w.-]+\.[\w-]+\b",
      "Pengguna meminta membaca berkas: pakai read_file pada berkas yang benar-benar ada; jika baru dibuat, baca setelah menyimpan."),
     ("create_bot", r"\bbuat(kan|in)? (sebuah |satu )?bot\b", "Ini permintaan membuat bot: pakai create_bot."),
     ("generate_image", r"\b(buat(kan|in)?|bikin(kan)?|gambar(kan|in)|lukis(kan)?|desain(kan)?|generate)\b.{0,30}"
@@ -634,6 +634,8 @@ class Turn:
         working_context = compaction.WorkingContext(next((m for m in reversed(msgs) if m["role"] == "user"), None))
         call_attempts = {}
         stalled = False
+        from . import native_chat
+        decision_target = None
 
         async def model_context(tool_schemas, output_tokens=900, budget=None):
             nonlocal last_compaction
@@ -653,7 +655,7 @@ class Turn:
             emitted = False
             budget = None
             capacity = None
-            if llm.local_like():
+            if llm.local_like() and (decision_target is None or llm.active_backend() == 'local'):
                 from . import runtime_status
                 capacity = await runtime_status.context_window()
                 budget = compaction.input_budget(output_tokens, capacity)
@@ -662,6 +664,13 @@ class Turn:
                 nonlocal emitted
                 emitted = emitted or bool(piece)
                 await self.on_event("token", piece)
+
+            if decision_target is not None:
+                spec = native_chat.decision_spec(tool_schemas, text, successes, bool(call_attempts))
+                fitted = await model_context(spec['tools'], output_tokens, budget)
+                operation = native_chat.infer(decision_target, native_chat.decision_context(fitted),
+                                              decision=spec, max_tokens=output_tokens, prio=self.prio)
+                return await core.model(operation) if core else await operation
 
             for attempt in range(3):
                 fitted = await model_context(tool_schemas, output_tokens, budget)
@@ -679,10 +688,17 @@ class Turn:
                     await self.on_event("status", "Konteks ditolak model; mengecilkan konteks sebelum mencoba lagi…")
 
         try:
+            # Direct interactive tool turns only. MCP/imported schemas, delegated
+            # projects, scheduled tasks and multimodal workflows keep their runtime.
+            if (schemas and self.channel in ('web', 'tg') and self.prio == llm.PRIO_USER
+                    and save_user and extra_msgs is None and not images
+                    and not any(getattr(self, flag, False) for flag in ('project_folder', 'delegated', 'review_only'))
+                    and not any(t.input_schema for n in bot['tools'] if (t := tools.REGISTRY.get(n)))):
+                decision_target = native_chat.route(model, decision=True)
             if llm.active_backend() == "ollama" and (model or db.setting("model")) != "online" and not await llm.is_loaded(model or db.setting("model")):
                 # model sedang tidak di RAM (mis. baru dipakai "mata"): memuat dari disk butuh waktu
                 await self.on_event("status", "Menyiapkan otak AI (memuat model, bisa sampai 1 menit)…")
-            if schemas and extra_msgs is None and not getattr(self, 'project_folder', None) and is_light(text, bot.get('tools', [])):
+            if decision_target is None and schemas and extra_msgs is None and not getattr(self, 'project_folder', None) and is_light(text, bot.get('tools', [])):
                 # jalur cepat: tanpa daftar alat, jawaban pendek; naik ke jalur lengkap kalau ternyata butuh alat
                 await self.on_event("status", "Menjawab…")
                 res = await call_model(None, 500)
@@ -703,25 +719,31 @@ class Turn:
                 res = await call_model(None if last else schemas, output_tokens)
                 stats = res.get("stats", {})
                 calls = res.get("tool_calls") or []
-                if not calls and not last:
+                if decision_target is None and not calls and not last:
                     # Parse known but unavailable tools too, then enforce the bot's actual scope.
                     # This gives a useful tool error instead of looping on a valid raw tag.
                     calls,remaining=llm.extract_tool_calls(res['content'],set(tools.REGISTRY))
                     if calls:res['content']=remaining
                 if not calls:
-                    if not last and ('<tool>' in res['content'] or res.get('stats',{}).get('finish_reason')=='length'):
+                    if decision_target is None and not last and ('<tool>' in res['content'] or res.get('stats',{}).get('finish_reason')=='length'):
                         msgs.append({'role':'user','content':'The preceding response/tool arguments were incomplete and were not executed. Do not paste long code inside tool-call JSON. Use edit_project_file with folder, path and short instructions to write complete raw code, or use smaller write_file calls. Return a complete tool call and then actually run validation.'})
                         continue
-                    pending,_=llm.extract_tool_calls(res['content'],set(bot.get('tools',[])))
-                    if last and pending:
+                    if decision_target is None and last and llm.extract_tool_calls(res['content'],set(bot.get('tools',[])))[0]:
                         failures.append('Error: batas langkah tercapai sebelum panggilan alat berikutnya dijalankan.')
                         answer='Tugas belum berhasil: batas langkah tercapai. Lanjutkan dari checkpoint; tindakan berikutnya belum dijalankan.'
                         break
-                    if re.search(r'<(?:tool|tool_call|function_call)>',res['content']):
+                    if decision_target is None and re.search(r'<(?:tool|tool_call|function_call)>',res['content']):
                         failures.append('Error: panggilan alat teks belum dieksekusi atau alat tidak tersedia.')
                         answer='Tugas belum berhasil: panggilan alat belum dijalankan. Gunakan alat yang tersedia.'
                         break
                     answer = res["content"].strip()
+                    if decision_target is not None:
+                        # An accepted answer is final, even if the file being
+                        # quoted contains tool syntax, formatting or just one digit.
+                        miss = missing_files(answer, text, ctx.attachments)
+                        if miss:
+                            answer += f"\n\n(Catatan: berkas {', '.join(miss)} tidak ditemukan.)"
+                        break
                     if profiles.assisted() and (last or nudged) and not getattr(self,'review_only',False) and needs_nudge(answer, used, names, getattr(self,'intent_text',None) or text):
                         answer = "Saya belum berhasil menjalankan alat yang diperlukan, jadi hasilnya belum bisa saya pastikan."
                     nudge = None if (not profiles.assisted() or last or nudged or getattr(self,'review_only',False)) else needs_nudge(answer, used, names, getattr(self,'intent_text',None) or text)
@@ -755,6 +777,13 @@ class Turn:
                              "tool_calls": [{"function": {"name": c["name"], "arguments": c["arguments"]}} for c in calls]})
                 for call_index,c in enumerate(calls):
                     name, args = c["name"], c["arguments"]
+                    if decision_target is not None:
+                        # The owner can revoke access while the model is queued or thinking.
+                        current_bot = db.bot(bot['id'])
+                        if (last or name not in names or not current_bot or not current_bot['active']
+                                or name not in current_bot['tools'] or not db.one(
+                                    'SELECT 1 FROM chats WHERE id=? AND bot_id=? AND archived=0', (chat['id'], bot['id']))):
+                            raise native_chat.NativeChatError('Chat, bot atau izin alat sudah berubah. Tindakan tidak dijalankan.')
                     if call_index>=8:
                         if core:await core.rejected(name,'batch_limit')
                         failure='Error: '+name+' was deferred by the eight-call batch limit; NOT executed.'
@@ -867,7 +896,7 @@ class Turn:
         except compaction.ContextCapacityError as e:
             inference_failed = True
             answer = str(e)
-        except llm.LLMError as e:
+        except (llm.LLMError, native_chat.NativeChatError) as e:
             inference_failed = True
             answer = f"Galat: {e}"
         except Exception as e:
@@ -952,21 +981,28 @@ async def feedback(message_id: int, good: bool, note: str = ""):
 
 
 async def resolve_approval(approval_id: int, ok: bool, on_event=None) -> dict:
-    a = db.one("SELECT * FROM approvals WHERE id=?", (approval_id,))
-    if not a or a["status"] != "menunggu":
+    if type(ok) is not bool: raise ValueError('Keputusan izin harus true atau false.')
+    # Claim once, even if web and Telegram act on the same prompt concurrently.
+    a = db.one("UPDATE approvals SET status=? WHERE id=? AND status='menunggu' RETURNING *",
+               ('diizinkan' if ok else 'ditolak', approval_id))
+    if not a:
         return {"text": "Permintaan izin ini sudah tidak berlaku."}
-    db.run("UPDATE approvals SET status=? WHERE id=?", ("diizinkan" if ok else "ditolak", approval_id))
     chat = db.one("SELECT * FROM chats WHERE id=?", (a["chat_id"],))
     bot = db.bot(a["bot_id"])
+    from . import project_jobs
+    if (not chat or chat['archived'] or not bot or not bot['active'] or chat['bot_id'] != bot['id']
+            or a['tool'] not in bot['tools'] or a['tool'] not in tools.REGISTRY):
+        result = {'text': 'Error: chat, bot atau izin alat sudah berubah. Tindakan tidak dijalankan.'}
+        db.run("UPDATE approvals SET status='ditolak' WHERE id=?", (approval_id,))
+        project_jobs.approval_completed(approval_id,False,result)
+        return result
     turn = Turn(bot, chat["channel"], chat["ext_id"], on_event)
     t = tools.REGISTRY.get(a["tool"])
-    if not t:return {"text":"Error: alat tidak lagi tersedia."}
     turn.display_task = "Menindaklanjuti izin: " + t.label
     args = json.loads(a["args"])
     validation = tools.validate_arguments(a["tool"], args)
     if validation:
         return {"text": f"Argumen tidak valid: {validation}"}
-    from . import project_jobs
     if not ok:
         project_jobs.approval_completed(approval_id,False,{"text":"Izin ditolak; proyek dijeda."})
         db.add_message(chat["id"], "user", f"(Pemilik MENOLAK: {t.label})")

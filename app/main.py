@@ -207,6 +207,7 @@ async def amain():
         worker.cancel()
         reporter.cancel()
         thinker.cancel()
+        await telegram.shutdown()
         from . import llm
         if llm._session and not llm._session.closed:
             await llm._session.close()

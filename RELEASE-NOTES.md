@@ -1,3 +1,10 @@
+# Agen Mini 0.13.0 — local tool decisions and Telegram transport
+
+- Direct web and Telegram chats can use Rust to propose a single tool action on supported small loopback models. The app validates the proposal and enforces current bot permissions before execution. Group chat remains text-only.
+- Telegram packages use the Rust Bot API worker. No worker starts without a configured token. Requests use the official HTTPS endpoint; an ambiguous send is not replayed. File sizes and concurrent work are bounded.
+- Pending approvals are single-use. A revoked tool, disabled bot, or archived chat cannot execute an old approval. Dedicated bot callbacks cannot act on another bot's conversation.
+- No model weights bundled. Back up private app data before updating and verify the download against `SHA256SUMS`.
+
 # Agen Mini 0.12.0 — local text chat and Rust connections
 
 - The animated workspace is now a persistent text room. Address one bot; private chats stay private. Group replies cannot execute tools.

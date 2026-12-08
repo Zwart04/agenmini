@@ -12,6 +12,7 @@ def main():
     directory = Path(sys.argv[1]).resolve(strict=True)
     probes = [('agenmini-oauth', ['--help'], 0, 'agenmini-oauth'),
               ('agenmini-chat', ['--help'], 0, 'agenmini-chat'),
+              ('agenmini-telegram', ['--help'], 0, 'agenmini-telegram'),
               ('agenmini-acp', [], 1, 'AGEN_AGY_BIN')]
     for name, args, status, marker in probes:
         path = Path(executable(name))

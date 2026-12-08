@@ -9,11 +9,10 @@ import html
 import json
 import re
 import time
-import traceback
 
 import aiohttp
 
-from . import agent, db, hub, llm, memory
+from . import agent, db, hub, llm, memory, native_telegram
 from .bench import pretty
 
 API = "https://api.telegram.org/bot{token}/{method}"
@@ -85,6 +84,18 @@ def is_allowed(user_id, chat_id) -> bool:
     return str(user_id) in user_ids() or str(chat_id) in allowed()
 
 
+async def _get_me(token: str) -> dict:
+    """Validate a candidate token: native worker when selected, otherwise one request."""
+    if native_telegram.engine() == 'native':
+        return await native_telegram.get_me(token)
+    async with llm.session().get(API.format(token=token, method="getMe"),
+                                 allow_redirects=False, timeout=aiohttp.ClientTimeout(total=15)) as r:
+        info = await r.json(content_type=None)
+    if not info.get("ok"):
+        raise RuntimeError(info.get("description", "token ditolak"))
+    return info["result"]
+
+
 class TgBot:
     def __init__(self, token: str, fixed_bot: str | None = None):
         self.token = token
@@ -93,23 +104,33 @@ class TgBot:
         self.locks: dict[str, asyncio.Lock] = {}
         self.me = {}
         self.stopped = False
+        self.transport = None   # None = aiohttp Python engine; else a native worker
+        self.task: asyncio.Task | None = None
+        self.handlers: set[asyncio.Task] = set()
 
     async def call(self, method: str, **params):
         params = {k: v for k, v in params.items() if v is not None}
+        if self.transport is not None:
+            return await self.transport.call(method, params)
         for attempt in range(3):
             try:
                 async with llm.session().post(API.format(token=self.token, method=method), json=params,
-                                              timeout=aiohttp.ClientTimeout(total=70)) as r:
+                                              allow_redirects=False, timeout=aiohttp.ClientTimeout(total=70)) as r:
                     data = await r.json(content_type=None)
                 if data.get("ok"):
                     return data["result"]
                 if data.get("error_code") == 429:
-                    await asyncio.sleep(data.get("parameters", {}).get("retry_after", 3))
+                    delay = data.get('parameters', {}).get('retry_after', 3)
+                    if type(delay) is not int or not 0 <= delay <= 30: break
+                    await asyncio.sleep(delay)
                     continue
-                raise RuntimeError(data.get("description", "galat Telegram"))
-            except aiohttp.ClientError:
-                await asyncio.sleep(2)
-        raise RuntimeError("Telegram tidak bisa dihubungi")
+                if not (data.get('ok') is False and 400 <= data.get('error_code', 0) < 500):
+                    raise native_telegram.TelegramError('Jawaban Telegram tidak pasti.', True)
+                raise RuntimeError('Permintaan ditolak Telegram.')
+            except (aiohttp.ClientError, TimeoutError, ValueError):
+                if method not in ('getUpdates','getFile','getMe'): break
+                if attempt < 2: await asyncio.sleep(2)
+        raise native_telegram.TelegramError('Telegram tidak bisa dihubungi.', True)
 
     async def send(self, chat_id, text: str, buttons=None, reply_to=None):
         last = None
@@ -119,7 +140,9 @@ class TgBot:
             try:
                 last = await self.call("sendMessage", chat_id=chat_id, text=md_to_html(c), parse_mode="HTML",
                                        reply_markup=markup, disable_web_page_preview=True, reply_to_message_id=reply_to)
-            except RuntimeError:
+            except RuntimeError as e:
+                if getattr(e, "transport", False):
+                    raise  # ambiguous: an HTML fallback could send the message twice
                 last = await self.call("sendMessage", chat_id=chat_id, text=c, reply_markup=markup,
                                        disable_web_page_preview=True)
         return last
@@ -136,8 +159,25 @@ class TgBot:
         except RuntimeError as e:
             if "not modified" in str(e):
                 return
-            if not plain:
+            if not plain and not getattr(e, "transport", False):
                 await self.edit(chat_id, message_id, text, buttons, plain=True)
+
+    def _owns_message(self, message_id, chat_id) -> bool:
+        """A button may only act on a message in this bot's own Telegram chat."""
+        try:
+            return bool(db.one("SELECT m.id FROM messages m JOIN chats c ON c.id=m.chat_id "
+                               "WHERE m.id=? AND m.role='assistant' AND c.channel='tg' AND c.ext_id=? "
+                               "AND (? IS NULL OR c.bot_id=?)", (int(message_id), str(chat_id), self.fixed_bot, self.fixed_bot)))
+        except (TypeError, ValueError):
+            return False
+
+    def _owns_approval(self, approval_id, chat_id) -> bool:
+        try:
+            return bool(db.one("SELECT a.id FROM approvals a JOIN chats c ON c.id=a.chat_id "
+                               "WHERE a.id=? AND a.status='menunggu' AND a.bot_id=c.bot_id AND c.channel='tg' AND c.ext_id=? "
+                               "AND (? IS NULL OR c.bot_id=?)", (int(approval_id), str(chat_id), self.fixed_bot, self.fixed_bot)))
+        except (TypeError, ValueError):
+            return False
 
     def bot_for_chat(self, chat_id) -> dict:
         if self.fixed_bot:
@@ -163,17 +203,21 @@ class TgBot:
                 {"command": "status", "description": "Status server & model"},
                 {"command": "bantuan", "description": "Bantuan"},
             ])
-        except Exception as e:
-            print(f"[telegram] token tidak valid / tidak terhubung: {e}")
+        except Exception:
+            print('[telegram] token ditolak atau layanan tidak terhubung.')
             return
         print(f"[telegram] aktif sebagai @{self.me.get('username')}")
         while not self.stopped:
             try:
-                ups = await self.call("getUpdates", offset=self.offset, timeout=50,
+                ups = await self.call("getUpdates", offset=self.offset, timeout=50, limit=8,
                                       allowed_updates=["message", "callback_query"])
                 for u in ups:
+                    while len(self.handlers) >= 4:
+                        await asyncio.wait(self.handlers, return_when=asyncio.FIRST_COMPLETED)
                     self.offset = u["update_id"] + 1
-                    asyncio.create_task(self.handle(u))
+                    task = asyncio.create_task(self.handle(u))
+                    self.handlers.add(task)
+                    task.add_done_callback(self.handlers.discard)
             except Exception as e:
                 if "Conflict" in str(e):
                     await asyncio.sleep(10)
@@ -187,7 +231,7 @@ class TgBot:
             elif "message" in u:
                 await self.on_message(u["message"])
         except Exception:
-            traceback.print_exc()
+            print('[telegram] pembaruan gagal diproses.')  # HTTP errors can include a bot-token URL.
 
     async def on_message(self, m: dict):
         chat_id = str(m["chat"]["id"])
@@ -206,6 +250,10 @@ class TgBot:
             return
         pending = db.setting(f"tg_correction:{chat_id}")
         if pending and text and not text.startswith("/"):
+            if not self._owns_message(pending, chat_id):
+                db.set_setting(f"tg_correction:{chat_id}", "")
+                await self.send(chat_id, 'Koreksi tidak berlaku di percakapan ini.')
+                return
             await agent.feedback(int(pending), False, text)
             db.set_setting(f"tg_correction:{chat_id}", "")
             await self.send(chat_id, "Koreksi tersimpan dan akan dipakai pada tugas berikutnya. Ini tidak mengubah bobot model.")
@@ -241,48 +289,66 @@ class TgBot:
             await self.run_turn(chat_id, text, images)
 
     async def download(self, file_id: str) -> bytes:
+        if self.transport is not None:
+            return await self.transport.download(file_id)
         info = await self.call("getFile", file_id=file_id)
         if info.get("file_size", 0) > 20_000_000:
             raise RuntimeError("gambar lebih dari 20 MB")
         url = f"https://api.telegram.org/file/bot{self.token}/{info['file_path']}"
-        async with llm.session().get(url, timeout=aiohttp.ClientTimeout(total=60)) as r:
+        async with llm.session().get(url, allow_redirects=False, timeout=aiohttp.ClientTimeout(total=60)) as r:
             if r.status != 200:
                 raise RuntimeError(f"status {r.status}")
-            return await r.read()
+            data = bytearray()
+            async for chunk in r.content.iter_chunked(64*1024):
+                if len(data)+len(chunk) > native_telegram.MAX_MEDIA: raise RuntimeError('Gambar terlalu besar.')
+                data.extend(chunk)
+            return bytes(data)
+
+    async def _upload(self, chat_id, data: bytes, filename: str, kind: str,
+                      caption: str = "", fallback_document: bool = False):
+        """Kirim bytes sebagai foto atau dokumen; foto yang ditolak dicoba ulang sebagai dokumen."""
+        if self.transport is not None:
+            try:
+                await self.transport.upload(chat_id, data, filename, kind, caption=caption)
+            except native_telegram.TelegramError as e:
+                if kind != "photo" or not fallback_document or e.transport:
+                    raise
+                await self.transport.upload(chat_id, data, filename, "document", caption=caption)
+            return
+        form = aiohttp.FormData()
+        form.add_field("chat_id", str(chat_id))
+        if caption:
+            form.add_field("caption", caption[:1000])
+        form.add_field(kind, data, filename=filename)
+        method = "sendPhoto" if kind == "photo" else "sendDocument"
+        async with llm.session().post(API.format(token=self.token, method=method), data=form,
+                                      allow_redirects=False, timeout=aiohttp.ClientTimeout(total=120)) as r:
+            answer = await r.json(content_type=None)
+        if answer.get('ok') is False and answer.get('error_code') == 400 and kind == 'photo' and fallback_document:
+            form = aiohttp.FormData()
+            form.add_field("chat_id", str(chat_id))
+            if caption:
+                form.add_field("caption", caption[:1000])
+            form.add_field("document", data, filename=filename)
+            async with llm.session().post(API.format(token=self.token, method="sendDocument"), data=form,
+                                          allow_redirects=False, timeout=aiohttp.ClientTimeout(total=120)) as r:
+                answer = await r.json(content_type=None)
+        if not answer.get("ok"):
+            raise RuntimeError('Berkas ditolak Telegram.')
 
     async def send_file(self, chat_id, rel_path: str, caption: str = ""):
         """Kirim berkas dari folder kerja: gambar sebagai foto, selain itu sebagai dokumen."""
         from . import vision
         path = vision.work_path(rel_path)
-        is_img = path.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".gif") and path.stat().st_size < 9_000_000
-        form = aiohttp.FormData()
-        form.add_field("chat_id", str(chat_id))
-        if caption:
-            form.add_field("caption", caption[:1000])
-        form.add_field("photo" if is_img else "document", path.read_bytes(), filename=path.name)
-        method = "sendPhoto" if is_img else "sendDocument"
-        async with llm.session().post(API.format(token=self.token, method=method), data=form,
-                                      timeout=aiohttp.ClientTimeout(total=120)) as r:
-            data = await r.json(content_type=None)
-        if not data.get("ok") and is_img:  # foto ditolak (mis. ukuran aneh): kirim sebagai dokumen
-            form = aiohttp.FormData()
-            form.add_field("chat_id", str(chat_id))
-            form.add_field("document", path.read_bytes(), filename=path.name)
-            async with llm.session().post(API.format(token=self.token, method="sendDocument"), data=form,
-                                          timeout=aiohttp.ClientTimeout(total=120)) as r:
-                data = await r.json(content_type=None)
-        if not data.get("ok"):
-            raise RuntimeError(data.get("description", "gagal mengirim berkas"))
+        with path.open('rb') as source:
+            data = source.read(native_telegram.MAX_MEDIA + 1)
+        if len(data) > native_telegram.MAX_MEDIA: raise RuntimeError('Berkas Telegram melebihi 20 MiB.')
+        is_img = path.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".gif") and len(data) < 9_000_000
+        await self._upload(chat_id, data, path.name, "photo" if is_img else "document",
+                           caption=caption, fallback_document=is_img)
 
     async def send_bytes(self, chat_id, data: bytes, filename: str, caption: str = ""):
-        form = aiohttp.FormData()
-        form.add_field("chat_id", str(chat_id))
-        if caption:
-            form.add_field("caption", caption[:1000])
-        form.add_field("document", data, filename=filename)
-        async with llm.session().post(API.format(token=self.token, method="sendDocument"), data=form,
-                                      timeout=aiohttp.ClientTimeout(total=60)) as r:
-            await r.read()
+        await self._upload(chat_id, data, filename, "document", caption=caption)
 
     async def run_turn(self, chat_id: str, text: str, images: list | None = None):
         bot = self.bot_for_chat(chat_id)
@@ -312,7 +378,7 @@ class TgBot:
                 state["status"], state["draft"] = data, ""
                 await refresh(force=True)
             elif kind == "token":
-                state["draft"] += data
+                state['draft'] = (state['draft'] + data)[-3500:]
                 await refresh()
             elif kind == "approval":
                 pass
@@ -323,6 +389,7 @@ class TgBot:
         finally:
             state["done"] = True
             typer.cancel()
+            await asyncio.gather(typer, return_exceptions=True)
         await self.finish(chat_id, mid, res)
 
     async def finish(self, chat_id, status_mid, res: dict):
@@ -349,8 +416,8 @@ class TgBot:
         for rel in (res.get("meta") or {}).get("files") or []:
             try:
                 await self.send_file(chat_id, rel)
-            except Exception as e:
-                await self.send(chat_id, f"Berkas {rel} gagal dikirim: {e}")
+            except Exception:
+                await self.send(chat_id, f'Berkas {rel} gagal dikirim. Periksa ukuran berkas dan koneksi Telegram.')
 
     async def on_callback(self, cq: dict):
         chat_id = str(cq["message"]["chat"]["id"])
@@ -378,11 +445,17 @@ class TgBot:
                 except (ValueError, llm.LLMError) as exc: await self.send(chat_id, str(exc))
             return
         if kind == "learn":
+            if not self._owns_message(rest, chat_id):
+                await self.call("answerCallbackQuery", callback_query_id=cq["id"], text="Tidak diizinkan")
+                return
             message = await agent.save_verified_skill(int(rest))
             await self.call("answerCallbackQuery", callback_query_id=cq["id"], text="Prosedur ditinjau")
             await self.send(chat_id, message)
         elif kind == "fb":
-            mid, good = rest.split(":")
+            mid, _, good = rest.partition(':')
+            if good not in ('0','1') or not self._owns_message(mid, chat_id):
+                await self.call("answerCallbackQuery", callback_query_id=cq["id"], text="Tidak diizinkan")
+                return
             await agent.feedback(int(mid), good == "1")
             await self.call("answerCallbackQuery", callback_query_id=cq["id"],
                             text="Penilaian tersimpan." if good == "1" else "Kirim koreksinya sebagai pesan berikutnya.")
@@ -392,7 +465,10 @@ class TgBot:
             await self.call("editMessageReplyMarkup", chat_id=chat_id, message_id=cq["message"]["message_id"],
                             reply_markup={"inline_keyboard": []})
         elif kind == "ap":
-            aid, ok = rest.split(":")
+            aid, _, ok = rest.partition(':')
+            if ok not in ('0','1') or not self._owns_approval(aid, chat_id):
+                await self.call("answerCallbackQuery", callback_query_id=cq["id"], text="Tidak diizinkan")
+                return
             await self.call("answerCallbackQuery", callback_query_id=cq["id"], text="Diizinkan" if ok == "1" else "Ditolak")
             await self.call("editMessageReplyMarkup", chat_id=chat_id, message_id=cq["message"]["message_id"],
                             reply_markup={"inline_keyboard": []})
@@ -402,13 +478,16 @@ class TgBot:
                 res = await agent.resolve_approval(int(aid), ok == "1")
             await self.finish(chat_id, status["message_id"], res)
         elif kind == "bot":
-            db.set_setting(f"tg_bot:{chat_id}", rest)
             b = db.bot(rest)
+            if self.fixed_bot or not b or not b['active']:
+                await self.call('answerCallbackQuery', callback_query_id=cq['id'], text='Bot tidak tersedia')
+                return
+            db.set_setting(f"tg_bot:{chat_id}", rest)
             await self.call("answerCallbackQuery", callback_query_id=cq["id"], text=f"Sekarang: {b['name']}")
             await self.edit(chat_id, cq["message"]["message_id"], f"Sekarang Anda bicara dengan **{b['name']}**.")
         elif kind in ("buka", "unduh"):
             ch = db.one("SELECT * FROM chats WHERE id=?", (int(rest),))
-            if not ch or ch["channel"] != "tg" or ch["ext_id"] != chat_id:  # hanya riwayat chat ini sendiri
+            if not ch or ch['channel'] != 'tg' or ch['ext_id'] != chat_id or (self.fixed_bot and ch['bot_id'] != self.fixed_bot):
                 await self.call("answerCallbackQuery", callback_query_id=cq["id"], text="Riwayat tidak ditemukan")
                 return
             if kind == "buka":
@@ -433,7 +512,7 @@ class TgBot:
         if cmd == "/batal":
             db.set_setting(f"tg_correction:{chat_id}", "")
             await self.send(chat_id, "Koreksi dibatalkan.")
-            return
+            return True
         if cmd in ("/start", "/bantuan", "/help"):
             await self.send(chat_id, (
                 f"Halo! Anda sedang bicara dengan **{bot['name']}**.\n\n"
@@ -518,17 +597,13 @@ class TgBot:
                 await self.send(chat_id, "Itu token bot utama. Buat bot baru di @BotFather untuk token terpisah.")
                 return True
             try:
-                async with llm.session().get(API.format(token=token, method="getMe"),
-                                             timeout=aiohttp.ClientTimeout(total=15)) as r:
-                    info = await r.json(content_type=None)
-                if not info.get("ok"):
-                    raise RuntimeError(info.get("description", "token ditolak"))
-            except Exception as e:
-                await self.send(chat_id, f"Token tidak valid: {e}")
+                info = await _get_me(token)
+            except Exception:
+                await self.send(chat_id, 'Token ditolak atau Telegram tidak terjangkau.')
                 return True
             db.save_bot({"id": target["id"], "telegram_token": token})
             await sync()
-            await self.send(chat_id, f"Selesai. **{target['name']}** sekarang aktif sebagai @{info['result']['username']}. "
+            await self.send(chat_id, f"Selesai. **{target['name']}** sekarang aktif sebagai @{info['username']}. "
                                      "Buka bot itu lalu kirim /start.")
             return True
         if cmd == "/lepastoken":
@@ -618,9 +693,18 @@ async def _send_via(bot: dict, chat_id: str, text: str):
         await tg.send(chat_id, text)
 
 
+_sync_lock = asyncio.Lock()
+
+
 async def sync():
     """Nyalakan/matikan poller sesuai token yang tersimpan. Dipanggil saat mulai dan setiap pengaturan berubah."""
+    async with _sync_lock:
+        await _sync_locked()
+
+
+async def _sync_locked():
     hub.telegram_sender = _send_via
+    mode = native_telegram.engine()
     wanted: dict[str, str | None] = {}
     main = db.setting("telegram_token")
     if main:
@@ -629,14 +713,45 @@ async def sync():
         if b.get("telegram_token") and b["telegram_token"] != main:
             wanted[b["telegram_token"]] = b["id"]
     for token, tg in list(_running.items()):
-        if token not in wanted:
-            tg.stopped = True
+        if (token not in wanted or wanted[token] != tg.fixed_bot or (tg.task and tg.task.done())
+                or (tg.transport is not None) != (mode == 'native')):
+            await _stop(tg)
             _running.pop(token)
     for token, fixed in wanted.items():
         if token not in _running:
             tg = TgBot(token, fixed)
+            if mode == "native":
+                # One bounded worker per active token; omitted until a token exists.
+                tg.transport = native_telegram.Transport(token)
+                try:
+                    await tg.transport.start()
+                except Exception:
+                    print('[telegram] mesin native tidak aktif. Periksa konfigurasi dan token bot.')
+                    continue
             _running[token] = tg
-            asyncio.create_task(tg.poll())
+            tg.task = asyncio.create_task(tg.poll())
+
+
+async def _stop(tg: TgBot):
+    """Hentikan satu poller dan worker native-nya (rekonfigurasi atau keluar)."""
+    tg.stopped = True
+    tasks = set(tg.handlers)
+    if tg.task: tasks.add(tg.task)
+    tasks.discard(asyncio.current_task())  # /lepastoken may stop its own account.
+    for task in tasks: task.cancel()
+    if tasks: await asyncio.gather(*tasks, return_exceptions=True)
+    tg.task = None
+    if tg.transport is not None:
+        await tg.transport.close()
+
+
+async def shutdown():
+    """Reap every poller and native worker; called when the app stops."""
+    async with _sync_lock:
+        for tg in list(_running.values()):
+            await _stop(tg)
+        _running.clear()
+        hub.telegram_sender = None
 
 
 def status() -> list[dict]:

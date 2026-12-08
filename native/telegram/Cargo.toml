@@ -1,0 +1,13 @@
+[package]
+name = "agenmini-telegram"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+description = "Bounded Telegram Bot API transport for Agen Mini"
+
+[dependencies]
+base64 = "0.22"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+ureq = { version = "3.4", default-features = false, features = ["rustls"] }

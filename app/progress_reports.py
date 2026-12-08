@@ -41,7 +41,8 @@ async def emit(force=False):
     changed=fingerprint!=db.setting('progress_report_fingerprint')
     interval=max(60,int(db.setting('progress_report_interval') or 600))
     if not force and (now-last<30 or (not changed and (not active or now-last<interval))):return None
-    tg=telegram._running.get(token) or telegram.TgBot(token)
+    tg=telegram._running.get(token)
+    if tg is None:raise RuntimeError('Bot Telegram utama belum aktif.')
     response=await tg.send(destination,text)
     if not response or not response.get('message_id'):raise RuntimeError('Telegram belum mengonfirmasi pengiriman laporan.')
     db.set_setting('progress_report_last_at',str(now));db.set_setting('progress_report_fingerprint',fingerprint)

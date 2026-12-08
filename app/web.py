@@ -406,9 +406,10 @@ async def chat_reset(request):
 
 @routes.post("/api/approval/{id}")
 async def approval(request):
-    data = await request.json()
+    from .permissions import decision
+    ok = decision(await request.json())
     aid = int(request.match_info["id"])
-    return await _stream(request, lambda ev: agent.resolve_approval(aid, bool(data.get("ok")), ev))
+    return await _stream(request, lambda ev: agent.resolve_approval(aid, ok, ev))
 
 
 @routes.post("/api/feedback")

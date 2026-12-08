@@ -4,6 +4,9 @@ use serde_json::{json, Value};
 use std::{fmt, net::SocketAddr, time::Duration};
 use ureq::{http::HeaderValue, Agent};
 
+pub mod decision;
+use decision::{Call, Decision};
+
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Message {
@@ -23,9 +26,8 @@ pub struct Turn {
     pub api_key: String,
 }
 
-/// Drop only whole old exchanges. UTF-8 bytes plus template reserve are a
-/// conservative estimate, not a tokenizer or a replacement for server limits.
-fn prepare(turn: &mut Turn) -> Result<usize, &'static str> {
+pub const CONTEXT_FULL: &str = "context_length_exceeded";
+fn validate_target(turn: &Turn) -> Result<(), &'static str> {
     if !turn.address.ip().is_loopback() || turn.address.port() == 0 {
         return Err("Alamat model harus berupa alamat loopback dengan port.");
     }
@@ -39,6 +41,13 @@ fn prepare(turn: &mut Turn) -> Result<usize, &'static str> {
     {
         return Err("Anggaran konteks tidak valid.");
     }
+    Ok(())
+}
+
+/// Drop only whole old exchanges. UTF-8 bytes plus template reserve are a
+/// conservative estimate, not a tokenizer or a replacement for server limits.
+fn prepare(turn: &mut Turn) -> Result<usize, &'static str> {
+    validate_target(turn)?;
     let messages = &mut turn.messages;
     let start = usize::from(messages.first().is_some_and(|m| m.role == "system"));
     let history = &messages[start..];
@@ -84,7 +93,7 @@ pub struct Stats {
 #[derive(Debug, Serialize)]
 pub struct Reply {
     pub content: String,
-    pub tool_calls: [(); 0],
+    pub tool_calls: Vec<Call>,
     pub stats: Stats,
 }
 
@@ -109,7 +118,7 @@ impl fmt::Display for Failure {
 }
 impl std::error::Error for Failure {}
 
-fn text_only(data: &Value) -> Result<&str, &'static str> {
+fn completed_content(data: &Value) -> Result<&str, &'static str> {
     if !data["error"].is_null() {
         return Err("Model mengembalikan kesalahan.");
     }
@@ -128,10 +137,11 @@ fn text_only(data: &Value) -> Result<&str, &'static str> {
     {
         return Err("Model tidak memberikan jawaban teks biasa.");
     }
-    let text = msg["content"]
-        .as_str()
-        .ok_or("Tidak ada jawaban teks.")?
-        .trim();
+    msg["content"].as_str().ok_or("Tidak ada jawaban teks.")
+}
+
+fn text_only(data: &Value) -> Result<&str, &'static str> {
+    let text = completed_content(data)?.trim();
     // Some chat templates prefix the final answer with a private think block.
     let text = match text.strip_prefix("<think>") {
         Some(rest) => rest
@@ -145,6 +155,7 @@ fn text_only(data: &Value) -> Result<&str, &'static str> {
         || [
             "<think>",
             "</think>",
+            "<tool>",
             "<tool_call>",
             "</tool_call>",
             "<function_call>",
@@ -172,8 +183,22 @@ fn text_only(data: &Value) -> Result<&str, &'static str> {
 /// POST one non-streaming OpenAI-compatible `/v1/chat/completions` request.
 /// The server runs the model; this library owns context, transport, and final
 /// answer validation. Only errors after dispatch carry metering stats.
-pub fn infer(mut turn: Turn) -> Result<Reply, Failure> {
-    let dropped_turns = prepare(&mut turn)?;
+pub fn infer(turn: Turn) -> Result<Reply, Failure> {
+    run(turn, None)
+}
+
+pub fn decide(turn: Turn, decision: Decision) -> Result<Reply, Failure> {
+    run(turn, Some(decision))
+}
+
+fn run(mut turn: Turn, decision: Option<Decision>) -> Result<Reply, Failure> {
+    let (dropped_turns, response_format) = match &decision {
+        Some(d) => {
+            validate_target(&turn)?;
+            (0, Some(d.prepare(&mut turn)?))
+        }
+        None => (prepare(&mut turn)?, None),
+    };
     #[derive(Serialize)]
     struct Request<'a> {
         model: &'a str,
@@ -182,6 +207,8 @@ pub fn infer(mut turn: Turn) -> Result<Reply, Failure> {
         max_tokens: usize,
         temperature: f32,
         chat_template_kwargs: Value,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        response_format: Option<Value>,
     }
     let body = serde_json::to_vec(&Request {
         model: &turn.model,
@@ -190,6 +217,7 @@ pub fn infer(mut turn: Turn) -> Result<Reply, Failure> {
         max_tokens: turn.max_tokens,
         temperature: 0.3,
         chat_template_kwargs: json!({"enable_thinking":false}),
+        response_format,
     })
     .map_err(|_| "Permintaan tidak valid.")?;
     let agent: Agent = Agent::config_builder()
@@ -258,14 +286,27 @@ pub fn infer(mut turn: Turn) -> Result<Reply, Failure> {
         dropped_turns,
     };
     let answer = match output {
+        _ if (!usage["completion_tokens"].is_null() && output.is_none())
+            || (!usage["prompt_tokens"].is_null() && input.is_none()) =>
+        {
+            Err("Laporan token model tidak valid.")
+        }
         Some(0) => Err("Model tidak menghasilkan token jawaban."),
         Some(n) if n > turn.max_tokens as u64 => Err("Model melampaui batas token keluaran."),
-        _ => text_only(&data),
+        _ if input
+            .is_some_and(|n| n.saturating_add(output.unwrap_or(0)) > turn.capacity as u64) =>
+        {
+            Err("Model melampaui batas konteks.")
+        }
+        _ => match &decision {
+            Some(d) => completed_content(&data).and_then(|text| d.parse(text)),
+            None => text_only(&data).map(|text| (text.to_owned(), Vec::new())),
+        },
     };
     match answer {
-        Ok(text) => Ok(Reply {
-            content: text.to_owned(),
-            tool_calls: [],
+        Ok((content, tool_calls)) => Ok(Reply {
+            content,
+            tool_calls,
             stats,
         }),
         Err(message) => Err(Failure {

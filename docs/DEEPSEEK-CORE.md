@@ -14,6 +14,11 @@ the chat message remains the authoritative answer. The SQLite event journal
 records lifecycle/tool outcomes and workspace file changes, not credentials or
 raw model requests. Mutations remain ordered. Time and step budgets bound work.
 
+For supported direct text turns on loopback, Rust handles small-model decisions.
+Tool proposals are not execution receipts. The app checks the tool, arguments,
+current bot permissions and owner decision before dispatch. A pending approval
+cannot execute twice or restore a removed tool. Group chat exposes no tools.
+
 The core is provider-independent: local, direct online API and gateway models
 use this same lifecycle. Local small models are evaluation references, not a
 restriction on which models can use the harness. Provider-specific sampling

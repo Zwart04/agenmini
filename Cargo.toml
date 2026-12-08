@@ -1,5 +1,5 @@
 [workspace]
-members = ["native/acp", "native/chat", "native/oauth"]
+members = ["native/acp", "native/chat", "native/oauth", "native/telegram"]
 resolver = "2"
 
 [profile.release]

@@ -4,11 +4,11 @@ COPY Cargo.toml Cargo.lock ./
 COPY native ./native
 RUN cargo build --workspace --release --locked --bins -j 1 \
  && mkdir /payload \
- && install -m 755 target/release/agenmini-oauth target/release/agenmini-acp target/release/agenmini-chat /payload/
+ && install -m 755 target/release/agenmini-oauth target/release/agenmini-acp target/release/agenmini-chat target/release/agenmini-telegram /payload/
 
 FROM python:3.12-slim-trixie
 COPY --from=native-build /payload/ /usr/local/libexec/agenmini/
-ENV AGENMINI_TEAM_CHAT_ENGINE=loopback
+ENV AGENMINI_TEAM_CHAT_ENGINE=loopback AGENMINI_TELEGRAM_ENGINE=native
 
 # CHROMIUM=0 untuk image lebih kecil (±400 MB lebih hemat disk); browser cadangan jadi tidak ada.
 ARG CHROMIUM=1

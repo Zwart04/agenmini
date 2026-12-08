@@ -4,7 +4,8 @@ from pathlib import Path
 
 from . import config
 
-_NAMES = {'agenmini-oauth': 'AGEN_OAUTH_BIN', 'agenmini-chat': 'AGEN_CHAT_BIN', 'agenmini-acp': 'AGEN_ACP_BIN'}
+_NAMES = {'agenmini-oauth': 'AGEN_OAUTH_BIN', 'agenmini-chat': 'AGEN_CHAT_BIN',
+          'agenmini-acp': 'AGEN_ACP_BIN', 'agenmini-telegram': 'AGEN_TELEGRAM_BIN'}
 
 
 def executable(name):

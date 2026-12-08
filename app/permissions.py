@@ -3,6 +3,12 @@ import time
 from . import db
 
 
+def decision(data):
+    if not isinstance(data, dict) or type(data.get('ok')) is not bool:
+        raise ValueError('Keputusan izin harus true atau false.')
+    return data['ok']
+
+
 def resume_waiting():
     from . import office, project_jobs
     office.init(); project_jobs.init()

@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent
-NAMES = ('agenmini-oauth', 'agenmini-acp', 'agenmini-chat')
+NAMES = ('agenmini-oauth', 'agenmini-acp', 'agenmini-chat', 'agenmini-telegram')
 
 
 def stage(destination):

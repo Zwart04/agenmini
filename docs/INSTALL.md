@@ -178,14 +178,17 @@ cargo build --workspace --release --locked --bins
 export AGEN_OAUTH_BIN="$PWD/target/release/agenmini-oauth"
 export AGEN_ACP_BIN="$PWD/target/release/agenmini-acp"
 export AGEN_CHAT_BIN="$PWD/target/release/agenmini-chat"
+export AGEN_TELEGRAM_BIN="$PWD/target/release/agenmini-telegram"
+export AGENMINI_TEAM_CHAT_ENGINE=loopback AGENMINI_TELEGRAM_ENGINE=native
 DATA_DIR="$HOME/.local/share/agenmini" WEB_HOST=127.0.0.1 \
   WEB_PORT_INTERNAL=8765 WEB_TLS=0 LLM_BACKEND=online python -m app.main
 ```
 
 The first source launch prints a generated password; open `http://127.0.0.1:8765`.
-Source setup does not start a gateway. Source defaults to Python for group chat;
-set `AGENMINI_TEAM_CHAT_ENGINE=loopback` for eligible local text turns, or
-`python` to opt out on packaged installations. See [migration scope and cutover
-criteria](PROJECT-MAP.md#migrasi-rust-bertahap).
+Source setup does not start a gateway. Without those engine settings, source runs
+use Python. `loopback` selects Rust for eligible local chat turns, including tool
+proposals in direct chat. `AGENMINI_TELEGRAM_ENGINE=native` selects the Rust Bot API
+transport. Use `python` for either setting to opt out. See [migration scope and
+cutover criteria](PROJECT-MAP.md#migrasi-rust-bertahap).
 
 [Back to README](../README.md) · [Report a problem](https://github.com/Zwart04/agenmini/issues)

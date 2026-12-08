@@ -15,3 +15,10 @@ jobs:
       - run: cargo test --workspace --locked
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo build --workspace --release --locked
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test the Python host against the release helpers
+        run: |
+          python -m pip install --only-binary=:all: -r requirements.lock pytest pytest-asyncio
+          python -m pytest -q tests/test_native_chat.py tests/test_native_telegram.py tests/test_approval_authority.py

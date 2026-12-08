@@ -37,7 +37,7 @@ def check(root, portable):
                'AGENMINI_PORT': web, 'AGENMINI_GATEWAY_PORT': gateway, 'WEB_PASSWORD': password,
                'WEB_TLS': '0', 'LLM_BACKEND': 'online'}
         if not portable:
-            for kind in ('acp', 'oauth', 'chat'):
+            for kind in ('acp', 'oauth', 'chat', 'telegram'):
                 env['AGEN_' + kind.upper() + '_BIN'] = str(directory/('agenmini-' + kind))
         subprocess.run([py, PROBE, directory], cwd=server, env=env, check=True)
         command = [root/'agenmini'] if portable else [py, '-m', 'app.main']
