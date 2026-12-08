@@ -41,6 +41,21 @@ fn invalid_turns_fail_before_transport() {
 }
 
 #[test]
+fn direct_text_rejects_forged_roles_and_oversized_latest_before_dispatch() {
+    use agenmini_chat::infer_direct;
+    for messages in [
+        json!([]),
+        json!([{"role":"tool","content":"result"},{"role":"user","content":"q"}]),
+        json!([{"role":"user","content":"q"},{"role":"system","content":"late"},{"role":"user","content":"q"}]),
+        json!([{"role":"user","content":"雪".repeat(100)}]),
+        json!([{"role":"system","content":"雪".repeat(100)},{"role":"user","content":"q"}]),
+    ] {
+        let turn = serde_json::from_value(base(messages)).unwrap();
+        assert!(infer_direct(turn).unwrap_err().stats.is_none());
+    }
+}
+
+#[test]
 fn decision_history_rejects_malformed_rounds_before_dispatch() {
     use agenmini_chat::{decide, decision::Decision};
     let user = json!({"role":"user","content":"ask"});

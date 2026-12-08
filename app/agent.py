@@ -688,13 +688,20 @@ class Turn:
                     await self.on_event("status", "Konteks ditolak model; mengecilkan konteks sebelum mencoba lagi…")
 
         try:
-            # Direct interactive tool turns only. MCP/imported schemas, delegated
-            # projects, scheduled tasks and multimodal workflows keep their runtime.
-            if (schemas and self.channel in ('web', 'tg') and self.prio == llm.PRIO_USER
+            # Only interactive first-party turns. Never route attachments, delegated
+            # work, or external tool schemas through a text-only worker.
+            if (self.channel in ('web', 'tg') and self.prio == llm.PRIO_USER
                     and save_user and extra_msgs is None and not images
-                    and not any(getattr(self, flag, False) for flag in ('project_folder', 'delegated', 'review_only'))
-                    and not any(t.input_schema for n in bot['tools'] if (t := tools.REGISTRY.get(n)))):
-                decision_target = native_chat.route(model, decision=True)
+                    and not any(getattr(self, flag, False) for flag in ('project_folder', 'delegated', 'review_only'))):
+                if not bot['tools'] and not schemas:
+                    target = native_chat.route(model)
+                    if target is not None:
+                        await self.on_event('status', 'Menjawab…')
+                        operation = native_chat.infer(target, compaction.provider_messages(msgs), direct=True, prio=self.prio)
+                        res = await core.model(operation) if core else await operation
+                        answer, stats, mode = res['content'].strip(), res['stats'], 'native_text'
+                elif schemas and not any(t.input_schema for n in bot['tools'] if (t := tools.REGISTRY.get(n))):
+                    decision_target = native_chat.route(model, decision=True)
             if llm.active_backend() == "ollama" and (model or db.setting("model")) != "online" and not await llm.is_loaded(model or db.setting("model")):
                 # model sedang tidak di RAM (mis. baru dipakai "mata"): memuat dari disk butuh waktu
                 await self.on_event("status", "Menyiapkan otak AI (memuat model, bisa sampai 1 menit)…")

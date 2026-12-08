@@ -2,7 +2,52 @@ name: Publish verified release
 on:
   workflow_dispatch:
 jobs:
+  small-model:
+    name: Qwen 0.8B CPU (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            archive: ubuntu-x64.tar.gz
+            sha: eb003cfeda7c9bf0163bc0c9da650c86bbc28e4f178a5f7d2685ea13536163de
+          - os: windows-latest
+            archive: win-cpu-x64.zip
+            sha: 569990fcbacbe305aef41490f71df70088474a59d514ae3b1ee65c130ee74555
+          - os: macos-15
+            archive: macos-arm64.tar.gz
+            sha: 2045e1d2dd7f06beed9a9a7594db1bb1c42e5b92bffcb3bd503679c8d7b6c8a9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: rustup default stable
+      - run: cargo build --locked --release -p agenmini-chat
+      - run: 'python -m pip install --only-binary=:all: -r requirements.lock'
+      - name: Run verified model and runtime
+        shell: bash
+        env:
+          ARCHIVE: ${{ matrix.archive }}
+          SHA: ${{ matrix.sha }}
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d); trap 'cd / && rm -rf -- "$tmp"' EXIT
+          cd "$tmp"
+          curl -fsSL --retry 2 --max-time 300 "https://github.com/ggml-org/llama.cpp/releases/download/b12144/llama-b12144-bin-$ARCHIVE" -o "$ARCHIVE"
+          curl -fsSL --retry 2 --max-time 300 'https://huggingface.co/bartowski/Qwen_Qwen3.5-0.8B-GGUF/resolve/f36b1ea49a332ede8fe5f389bbf5b3575ef71f48/Qwen_Qwen3.5-0.8B-Q4_K_M.gguf' -o model.gguf
+          python -c 'import hashlib, pathlib, sys; assert all(hashlib.file_digest(pathlib.Path(f).open("rb"), "sha256").hexdigest()==s for f,s in zip(sys.argv[1::2],sys.argv[2::2]))' "$ARCHIVE" "$SHA" model.gguf fb044e93939a70469c905781334f5de1e6c8b608ced6cbc8c9249bd4127d9526
+          ext=; case "$ARCHIVE" in *.zip) unzip -q "$ARCHIVE"; ext=.exe;; *) tar -xzf "$ARCHIVE";; esac
+          server=$(find . -type f -name "llama-server$ext"); test -f "$server"
+          python "$GITHUB_WORKSPACE/scripts/evaluate_direct.py" --server "$server" --model model.gguf --chat "$GITHUB_WORKSPACE/target/release/agenmini-chat$ext"
   publish:
+    needs: small-model
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:

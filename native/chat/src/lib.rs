@@ -200,15 +200,67 @@ fn text_only(data: &Value) -> Result<&str, &'static str> {
     Ok(text)
 }
 
+/// Private chats can start mid-exchange (the DB retains a bounded history),
+/// or have consecutive user entries from checkpoints or interrupted turns.
+/// Keep the newest request, then fit a contiguous suffix before joining roles.
+fn prepare_direct(turn: &mut Turn) -> Result<usize, &'static str> {
+    validate_target(turn)?;
+    let msgs = &mut turn.messages;
+    if msgs.len() > 256
+        || !msgs.last().is_some_and(|m| m.role == "user")
+        || msgs.iter().enumerate().any(|(i, m)| {
+            m.content.trim().is_empty()
+                || !(m.role == "user" || m.role == "assistant" || i == 0 && m.role == "system")
+        })
+    {
+        return Err("Riwayat chat pribadi tidak valid.");
+    }
+    let start = usize::from(msgs[0].role == "system");
+    let mut first = msgs.len() - 1;
+    let size = |m: &Message| m.content.len() + 16;
+    let pinned = msgs[..start].iter().map(size).sum::<usize>() + size(&msgs[first]);
+    let mut left = turn
+        .capacity
+        .saturating_sub(turn.max_tokens + 64)
+        .checked_sub(pinned)
+        .ok_or(CONTEXT_FULL)?;
+    while first > start && size(&msgs[first - 1]) <= left {
+        first -= 1;
+        left -= size(&msgs[first]);
+    }
+    while msgs[first].role == "assistant" {
+        first += 1;
+    }
+    let dropped = msgs
+        .drain(start..first)
+        .filter(|m| m.role == "assistant")
+        .count();
+    msgs.dedup_by(|next, prev| {
+        if next.role != prev.role {
+            return false;
+        }
+        prev.content.push_str("\n\n");
+        prev.content.push_str(&next.content);
+        true
+    });
+    Ok(dropped)
+}
+
+pub fn infer_direct(mut turn: Turn) -> Result<Reply, Failure> {
+    let dropped = prepare_direct(&mut turn)?;
+    send(turn, None, dropped, None)
+}
+
 /// POST one non-streaming OpenAI-compatible `/v1/chat/completions` request.
 /// The server runs the model; this library owns context, transport, and final
 /// answer validation. Only errors after dispatch carry metering stats.
-pub fn infer(turn: Turn) -> Result<Reply, Failure> {
-    run(turn, None)
+pub fn infer(mut turn: Turn) -> Result<Reply, Failure> {
+    let dropped = prepare(&mut turn)?;
+    send(turn, None, dropped, None)
 }
 
 pub fn decide(turn: Turn<HostMessage>, decision: Decision) -> Result<Reply, Failure> {
-    let turn = Turn {
+    let mut turn = Turn {
         address: turn.address,
         model: turn.model,
         messages: decision::fold(turn.messages)?,
@@ -216,17 +268,17 @@ pub fn decide(turn: Turn<HostMessage>, decision: Decision) -> Result<Reply, Fail
         max_tokens: turn.max_tokens,
         api_key: turn.api_key,
     };
-    run(turn, Some(decision))
+    validate_target(&turn)?;
+    let format = decision.prepare(&mut turn)?;
+    send(turn, Some(decision), 0, Some(format))
 }
 
-fn run(mut turn: Turn, decision: Option<Decision>) -> Result<Reply, Failure> {
-    let (dropped_turns, response_format) = match &decision {
-        Some(d) => {
-            validate_target(&turn)?;
-            (0, Some(d.prepare(&mut turn)?))
-        }
-        None => (prepare(&mut turn)?, None),
-    };
+fn send(
+    turn: Turn,
+    decision: Option<Decision>,
+    dropped_turns: usize,
+    response_format: Option<Value>,
+) -> Result<Reply, Failure> {
     #[derive(Serialize)]
     struct Request<'a> {
         model: &'a str,

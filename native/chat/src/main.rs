@@ -1,7 +1,7 @@
 use agenmini_chat::{
     decide,
     decision::{Decision, HostMessage},
-    infer, Failure, Turn, MAX_INPUT,
+    infer, infer_direct, Failure, Turn, MAX_INPUT,
 };
 use serde::Deserialize;
 use std::io::{self, Read};
@@ -10,6 +10,7 @@ const HELP: &str = r#"agenmini-chat: loopback inference. One JSON turn on stdin.
 Example: {"address":"127.0.0.1:8080","model":"tiny","capacity":4096,"max_tokens":256,"messages":[{"role":"user","content":"Hello"}]}
 Optional api_key goes in stdin, never argv. capacity and max_tokens are token budgets.
 Default: text only. --decision: {turn, decision: {tools: [function declarations], allow_answer: bool}}.
+--direct: private text-only turn; fits bounded history without a tool schema or JSON answer grammar.
 Decision turn.messages also accepts host assistant tool_calls (function.name and arguments object)
 and matching tool messages (tool_name and string content). Stdin limit: 128 KiB UTF-8 JSON.
 Decision mode proposes one validated action or answer. It cannot execute tools.
@@ -27,7 +28,7 @@ fn run() -> Result<(), Failure> {
             println!("{HELP}");
             return Ok(());
         }
-        if arg != "--decision" {
+        if arg != "--decision" && arg != "--direct" {
             return Err("Argumen tidak valid. Gunakan --help.".into());
         }
     }
@@ -39,7 +40,7 @@ fn run() -> Result<(), Failure> {
     if input.len() > MAX_INPUT {
         return Err("Input terlalu besar.".into());
     }
-    let reply = if mode.is_some() {
+    let reply = if mode.as_deref() == Some(std::ffi::OsStr::new("--decision")) {
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
         struct Input {
@@ -49,6 +50,10 @@ fn run() -> Result<(), Failure> {
         let input: Input =
             serde_json::from_slice(&input).map_err(|_| "Input keputusan tidak valid.")?;
         decide(input.turn, input.decision)?
+    } else if mode.is_some() {
+        infer_direct(
+            serde_json::from_slice(&input).map_err(|_| "Input chat pribadi tidak valid.")?,
+        )?
     } else {
         infer(serde_json::from_slice(&input).map_err(|_| "Input tidak valid.")?)?
     };

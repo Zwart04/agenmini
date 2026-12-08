@@ -124,7 +124,7 @@ def _pipe_request(payload):
     raise NativeChatError('Konteks chat terlalu panjang.')
 
 
-async def infer(target, context, *, decision=None, max_tokens=None, prio=llm.PRIO_TASK):
+async def infer(target, context, *, decision=None, direct=False, max_tokens=None, prio=llm.PRIO_TASK):
     try:
         program = executable('agenmini-chat')
     except ValueError as exc:
@@ -154,7 +154,7 @@ async def infer(target, context, *, decision=None, max_tokens=None, prio=llm.PRI
         # Absolute trusted executable. No host credentials or proxy environment
         # go to the model worker; Windows needs SystemRoot for system DLLs.
         env = {'SystemRoot': os.environ['SystemRoot']} if os.name == 'nt' else {}
-        args = [] if decision is None else ['--decision']
+        args = ['--decision'] if decision is not None else ['--direct'] if direct else []
         child = await asyncio.create_subprocess_exec(program, *args, stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, env=env)
         stats = None
@@ -163,8 +163,8 @@ async def infer(target, context, *, decision=None, max_tokens=None, prio=llm.PRI
             result = json.loads(raw) if raw else {}
             stats = result.get('stats')
             if child.returncode:
-                if decision is not None and result == {'error': 'context_length_exceeded'}:
-                    raise NativeChatError('Konteks keputusan terlalu panjang; kurangi alat, pesan atau max_tokens.')
+                if result == {'error': 'context_length_exceeded'}:
+                    raise NativeChatError('Konteks terlalu panjang; kurangi alat, pesan atau max_tokens.')
                 raise NativeChatError('Chat native gagal. Periksa anggaran konteks, koneksi, dan jawaban teks model.')
             reply = result['content']
             if decision is not None:

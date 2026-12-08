@@ -294,6 +294,36 @@ async def test_decision_reads_actual_file_then_answers_once(reader, binary, chan
     assert usage_meter.summary()['calls'] == len(requests) == 2
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('channel','bad'), [('web',False),('tg',False),('tg',True)])
+async def test_private_text_turn_skips_tools_and_keeps_latest(room, binary, monkeypatch, channel, bad):
+    from app import agent
+    monkeypatch.setattr(agent.Turn, '_learn', agent._noop)
+    monkeypatch.setattr(llm, 'chat', lambda *a, **kw: pytest.fail('unexpected Python fallback'))
+    db.set_setting('harness_mode','none'); db.set_setting('num_ctx','320'); db.set_setting('max_tokens','32')
+    chat = db.chat_for('writer',channel,'owner'); db.add_message(chat['id'],'user','old'*200)
+    db.add_message(chat['id'],'assistant','earlier answer'); db.add_message(chat['id'],'user','recent')
+    requests = []
+    async def endpoint(request):
+        body = await request.json(); requests.append(body)
+        assert 'tools' not in body and 'response_format' not in body
+        assert [m['role'] for m in body['messages']] == ['user']
+        content = body['messages'][0]['content']
+        assert content.startswith('recent') and content.endswith('Halo') and 'earlier answer' not in content
+        return completion('{"tool":"read_file","arguments":{}}' if bad else 'Halo juga.', output=4)
+
+    app = web.Application(); app.router.add_post('/v1/chat/completions', endpoint)
+    async with TestServer(app) as server:
+        db.set_setting('online_base', str(server.make_url('/v1')))
+        reply = await agent.Turn(db.bot('writer'),channel,'owner').run('Halo')
+    assert len(requests) == 1 and reply['meta']['tools'] == [] and not db.one('SELECT id FROM approvals')
+    assert reply['meta']['status'] == ('failed' if bad else 'done')
+    if not bad:
+        assert reply['text'] == 'Halo juga.' and reply['meta']['mode'] == 'native_text'
+        assert reply['meta']['stats']['dropped_turns'] == 1
+    assert not llm.gate.busy and db.history(chat['id'])[0]['content'] == 'old'*200
+
+
 def test_host_pipe_rejects_oversized_utf8_and_invalid_unicode():
     # Fewer than 128k characters can still exceed a 128 KiB pipe.
     assert json.loads(native_chat._pipe_request('🙂' * 32767)) == '🙂' * 32767

@@ -1,3 +1,9 @@
+# Agen Mini 0.13.2 — private text chat on local models
+
+- Private web and Telegram chats without tools use the existing Rust worker on eligible loopback endpoints. No tool schemas, bundled model weights, or extra daemon.
+- Long conversations keep system instructions and the newest request; trimming the model input never deletes stored history. Tool requests in text-only replies fail without execution or replay.
+- The release gate exercises real Qwen3.5 0.8B CPU inference on Linux, Windows, and macOS. The Telegram turn test does not send network messages.
+
 # Agen Mini 0.13.1 — Ichneumon identity and local chat context
 
 - App, desktop packages, repository and download portal use the supplied monochrome Ichneumon mark. Product name and provider logos are unchanged.
