@@ -142,6 +142,15 @@ async def system_stats() -> dict:
 routes = web.RouteTableDef()
 
 
+@routes.get("/manifest.json")
+async def manifest(request):
+    return web.json_response({
+        "name": "Agen Mini", "short_name": "Agen Mini", "start_url": "/", "display": "standalone",
+        "icons": [{"src": f"/static/brand/app-icon-{size}.png", "sizes": f"{size}x{size}", "type": "image/png"}
+                  for size in (192, 512)],
+    }, content_type="application/manifest+json")
+
+
 @routes.get("/")
 async def index(request):
     return web.FileResponse(config.STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})

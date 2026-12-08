@@ -19,7 +19,8 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
-UninstallDisplayIcon={app}\runtime\pythonw.exe
+SetupIconFile=..\frontend\brand\favicon.ico
+UninstallDisplayIcon={app}\server\frontend\brand\favicon.ico
 [Tasks]
 Name: "desktopicon"; Description: "Buat shortcut desktop"; Flags: unchecked
 Name: "autostart"; Description: "Jalankan Agen Mini ketika login Windows"; Flags: unchecked
@@ -28,11 +29,11 @@ Source: "payload\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs creat
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\server\app\static"
 [Icons]
-Name: "{group}\Agen Mini CLI"; Filename: "{cmd}"; Parameters: "/K """"{app}\agenmini.cmd"""""; WorkingDir: "{app}"
-Name: "{group}\Agen Mini"; Filename: "{app}\runtime\pythonw.exe"; Parameters: """{app}\launcher.py"""; WorkingDir: "{app}"
-Name: "{group}\Hentikan Agen Mini"; Filename: "{app}\runtime\pythonw.exe"; Parameters: """{app}\launcher.py"" --stop"; WorkingDir: "{app}"
-Name: "{autodesktop}\Agen Mini"; Filename: "{app}\runtime\pythonw.exe"; Parameters: """{app}\launcher.py"""; Tasks: desktopicon
-Name: "{userstartup}\Agen Mini"; Filename: "{app}\runtime\pythonw.exe"; Parameters: """{app}\launcher.py"" --no-browser"; Tasks: autostart
+Name: "{group}\Agen Mini CLI"; Filename: "{cmd}"; Parameters: "/K """"{app}\agenmini.cmd"""""; WorkingDir: "{app}"; IconFilename: "{app}\server\frontend\brand\favicon.ico"
+Name: "{group}\Agen Mini"; Filename: "{app}\runtime\pythonw.exe"; Parameters: """{app}\launcher.py"""; WorkingDir: "{app}"; IconFilename: "{app}\server\frontend\brand\favicon.ico"
+Name: "{group}\Hentikan Agen Mini"; Filename: "{app}\runtime\pythonw.exe"; Parameters: """{app}\launcher.py"" --stop"; WorkingDir: "{app}"; IconFilename: "{app}\server\frontend\brand\favicon.ico"
+Name: "{autodesktop}\Agen Mini"; Filename: "{app}\runtime\pythonw.exe"; Parameters: """{app}\launcher.py"""; Tasks: desktopicon; IconFilename: "{app}\server\frontend\brand\favicon.ico"
+Name: "{userstartup}\Agen Mini"; Filename: "{app}\runtime\pythonw.exe"; Parameters: """{app}\launcher.py"" --no-browser"; Tasks: autostart; IconFilename: "{app}\server\frontend\brand\favicon.ico"
 [Run]
 Filename: "{app}\runtime\pythonw.exe"; Parameters: """{app}\launcher.py"""; Description: "Buka Agen Mini"; Flags: postinstall nowait skipifsilent
 [UninstallRun]

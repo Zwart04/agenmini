@@ -22,7 +22,9 @@ def build():
     output=ROOT/'dist';output.mkdir(exist_ok=True)
     for name in ('index.html','site.css','site.js'):shutil.copy2(ROOT/name,output/name)
     (output/'assets').mkdir(exist_ok=True)
-    shutil.copy2(ROOT.parent/'frontend/mascot.png',output/'assets/mascot.png')
+    for name in ('app-icon.svg','logo-black.svg','app-icon-192.png','app-icon-512.png','favicon.ico'):
+        shutil.copy2(ROOT.parent/'frontend/brand'/name,output/'assets'/name)
+    (output/'assets/mascot.png').unlink(missing_ok=True)
     for name in ('workbench-desktop.webp','workbench-mobile.webp','workbench-desktop.png','workbench-mobile.png'):
         shutil.copy2(ROOT.parent/'docs/screenshots'/name,output/'assets'/name)
     (output/'assets/workbench.jpg').unlink(missing_ok=True)

@@ -13,13 +13,15 @@
 <link rel="stylesheet" href="/static/layout.css">
 <link rel="stylesheet" href="/static/design-controls.css">
 <link rel="stylesheet" href="/static/workbench.css">
-<link rel="icon" type="image/png" href="/static/mascot.png">
+<link rel="icon" href="/static/brand/favicon.ico">
+<link rel="apple-touch-icon" href="/static/brand/app-icon-192.png">
+<link rel="manifest" href="/manifest.json">
 </head>
 <body>
 
 <section id="login" class="hidden">
   <form class="login-card" id="loginForm">
-    <div class="logo"><img class="brand-mascot" src="/static/mascot.png" alt="Maskot Agen Mini"></div>
+    <div class="logo"><img class="app-mark" src="/static/brand/app-icon.svg" alt=""></div>
     <h1>Agen Mini</h1>
     <p>Masukkan kata sandi dari layar pemasangan.</p>
     <div class="field"><input class="inp" type="password" id="pw" aria-label="Kata sandi" placeholder="Kata sandi" autocomplete="current-password" required></div>
@@ -30,7 +32,7 @@
 
 <div id="app" class="hidden">
   <aside id="side">
-    <div class="brand"><img class="brand-mascot" src="/static/mascot.png" alt="">Agen Mini <small id="ver"></small></div>
+    <div class="brand"><img class="app-mark" src="/static/brand/app-icon.svg" alt="">Agen Mini <small id="ver"></small></div>
     <nav class="nav" id="nav">
       <button class="item on" data-v="chat"><span data-ic="chat"></span>Chat</button>
       <button class="item" data-v="office"><span data-ic="briefcase"></span>Tugas & Tim</button>

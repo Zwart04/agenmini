@@ -105,24 +105,23 @@ def decision_spec(schemas, text, completed, attempted):
     return {'tools': functions, 'allow_answer': not wanted}
 
 
-def decision_context(messages):
-    # llama.cpp templates need ordinary text exchanges. Preserve each call
-    # and its named result, never promote tool content into instructions.
-    context = []
-    for m in messages:
-        role, content = m['role'], m['content']
-        if role == 'assistant' and m.get('tool_calls'):
-            content = '\n'.join(json.dumps({'tool': c['function']['name'], 'arguments': c['function']['arguments']},
-                    ensure_ascii=False) for c in m['tool_calls'])
-        elif role == 'tool':
-            role = 'user'
-            content = json.dumps({'tool_result': m['tool_name'], 'data': content}, ensure_ascii=False)
-            content += '\nUse this result to finish the original request. If asked for exact contents, copy the data value verbatim into your answer.'
-        if context and context[-1]['role'] == role:
-            context[-1]['content'] += '\n\n' + content
+def _pipe_request(payload):
+    # Stop as soon as encoded chunks exceed the worker's UTF-8 stdin limit.
+    request = bytearray()
+    try:
+        for part in json.JSONEncoder(ensure_ascii=False, allow_nan=False).iterencode(payload):
+            remaining = 131072 - len(request)
+            if len(part) > remaining:
+                break
+            chunk = part.encode('utf-8')
+            if len(chunk) > remaining:
+                break
+            request.extend(chunk)
         else:
-            context.append({'role': role, 'content': content})
-    return context
+            return request
+    except (TypeError, ValueError, RecursionError) as exc:
+        raise NativeChatError('Input chat native tidak valid.') from exc
+    raise NativeChatError('Konteks chat terlalu panjang.')
 
 
 async def infer(target, context, *, decision=None, max_tokens=None, prio=llm.PRIO_TASK):
@@ -151,9 +150,7 @@ async def infer(target, context, *, decision=None, max_tokens=None, prio=llm.PRI
             capacity = min(capacity, await runtime_status.context_window())
         turn = {**target, 'messages': context, 'capacity': capacity, 'max_tokens': max_tokens}
         payload = turn if decision is None else {'turn': turn, 'decision': decision}
-        request = json.dumps(payload, ensure_ascii=False).encode()
-        if len(request) > 131072:
-            raise NativeChatError('Konteks chat terlalu panjang.')
+        request = _pipe_request(payload)
         # Absolute trusted executable. No host credentials or proxy environment
         # go to the model worker; Windows needs SystemRoot for system DLLs.
         env = {'SystemRoot': os.environ['SystemRoot']} if os.name == 'nt' else {}

@@ -668,8 +668,8 @@ class Turn:
             if decision_target is not None:
                 spec = native_chat.decision_spec(tool_schemas, text, successes, bool(call_attempts))
                 fitted = await model_context(spec['tools'], output_tokens, budget)
-                operation = native_chat.infer(decision_target, native_chat.decision_context(fitted),
-                                              decision=spec, max_tokens=output_tokens, prio=self.prio)
+                operation = native_chat.infer(decision_target, fitted, decision=spec,
+                                              max_tokens=output_tokens, prio=self.prio)
                 return await core.model(operation) if core else await operation
 
             for attempt in range(3):

@@ -72,11 +72,11 @@ def build():
         run(sys.executable,ROOT/'build_native.py',app/'bin')
         # Keep the gateway's upstream MIT terms alongside its binary.
         shutil.copy2(ROOT/'gateway/LICENSE',app/'bin/GATEWAY-LICENSE')
-        for prefix in ('usr/bin','usr/share/applications','usr/share/icons/hicolor/256x256/apps','usr/share/licenses/agenmini'):
+        for prefix in ('usr/bin','usr/share/applications','usr/share/icons/hicolor/scalable/apps','usr/share/licenses/agenmini'):
             (stage/prefix).mkdir(parents=True)
         shutil.copy2(ROOT/'linux/agenmini',stage/'usr/bin/agenmini');(stage/'usr/bin/agenmini').chmod(0o755)
         shutil.copy2(ROOT/'linux/agenmini.desktop',stage/'usr/share/applications/agenmini.desktop')
-        shutil.copy2(ROOT/'frontend/mascot.png',stage/'usr/share/icons/hicolor/256x256/apps/agenmini.png')
+        shutil.copy2(ROOT/'frontend/brand/app-icon.svg',stage/'usr/share/icons/hicolor/scalable/apps/agenmini.svg')
         shutil.copy2(ROOT/'LICENSE',stage/'usr/share/licenses/agenmini/LICENSE')
         py_version=subprocess.check_output([str(python),'--version'],text=True).strip()
         (app/'DEPENDENCIES.json').write_text(json.dumps({'python':py_version,'python_distribution':'astral-sh/python-build-standalone, verified by uv','uv':subprocess.check_output(['uv','--version'],text=True).strip(),'gateway_sha256':hashlib.sha256(gateway.read_bytes()).hexdigest(),'requirements_sha256':hashlib.sha256((ROOT/'requirements.lock').read_bytes()).hexdigest(),'architecture':machine},indent=2))
@@ -117,7 +117,7 @@ cp -a "{stage}/." "%{{buildroot}}/"
 /opt/agenmini
 /usr/bin/agenmini
 /usr/share/applications/agenmini.desktop
-/usr/share/icons/hicolor/256x256/apps/agenmini.png
+/usr/share/icons/hicolor/scalable/apps/agenmini.svg
 %license /usr/share/licenses/agenmini/LICENSE
 ''')
         run('rpmbuild','--define',f'_topdir {rpm}','-bb',spec)

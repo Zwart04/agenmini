@@ -2,6 +2,8 @@
 
 > Pratinjau publik. Paket dan checksum tersedia di GitHub Releases. Kuota provider dan ketersediaan model lokal tetap bervariasi.
 
+<img src="frontend/brand/app-icon.svg" width="64" height="64" alt="Logo Agen Mini">
+
 # Agen Mini
 
 [![Linux tests](https://github.com/Zwart04/agenmini/actions/workflows/test.yml/badge.svg)](https://github.com/Zwart04/agenmini/actions/workflows/test.yml)

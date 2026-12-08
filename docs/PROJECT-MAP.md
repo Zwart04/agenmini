@@ -12,9 +12,9 @@ belum tentu berisi aplikasi selesai; periksa `results.json` dan laporan
 | Folder/berkas | Isi |
 | --- | --- |
 | app/ | Backend Python: agen, harness, ingatan, skill, Telegram dan API |
-| frontend/ | Tampilan ringan HTML/CSS/JS, provider dan maskot |
+| frontend/ | Tampilan ringan HTML/CSS/JS, provider dan logo aplikasi |
 | gateway/ | Koneksi provider Go, OAuth dan API |
-| native/ | Komponen Rust: konektor OAuth mandiri dan klien Antigravity ACP (build dari source) |
+| native/ | Komponen Rust untuk OAuth, chat lokal, Telegram dan ACP |
 | tests/ | Tes regresi yang tetap dipakai setiap revisi; bukan sampah |
 | scripts/ | Evaluasi model nyata dan pemeriksaan rahasia |
 | docs/ | Panduan, atribusi, screenshot dan hasil pengujian |
@@ -23,7 +23,7 @@ belum tentu berisi aplikasi selesai; periksa `results.json` dan laporan
 | .github/ | Pemeriksaan Linux/Windows, runtime dan publikasi |
 | agen*, installer-*, build_*.py | Perintah layanan dan packaging; letak dipertahankan agar update kompatibel |
 | .local-tools/ | Alat pengembangan/model yang diunduh; lokal, diabaikan Git, tidak ikut installer |
-| .local-tools/branding-original/ | Aset maskot asli, dipindahkan dari Downloads dan diperiksa SHA256 |
+| frontend/brand/ | Logo Ichneumon dan ikon untuk aplikasi, desktop dan Pages |
 | data/ atau DATA_DIR | Riwayat, akun, ingatan, skill, backup; privat, bukan kode |
 | _rilis/ | Arsip lokal untuk rollback; privat, tidak ikut Git/Docker/installer |
 | dist/ | Hasil build yang bisa dibuat ulang; diabaikan Git |
@@ -38,7 +38,6 @@ revisi lokal disimpan di .local-tools; tidak diunduh lagi dan tidak ikut ZIP.
 - Kode aplikasi: `app/`, `frontend/` dan `gateway/`.
 - Hasil web buatan model: `.local-tools/hasil-uji-web/`.
 - Catatan hasil uji: `docs/LOCAL-APPS-EVAL.md`.
-- Maskot asli: `.local-tools/branding-original/agenmini_branding_first_mascot/`.
 - Arsip lokal: `_rilis/`; panduan pemasangan: `CARA-PASANG-WINDOWS.txt` dan `CARA-PASANG-VPS.txt`.
 
 Simpan pengerjaan berikutnya di folder proyek ini. Model, hasil benchmark,

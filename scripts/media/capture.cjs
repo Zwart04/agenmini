@@ -36,7 +36,7 @@ const manifest={fixture:true,description:'Real application UI with labelled docu
   await goTo('ai');await page.locator('[data-mode=local]').click();await page.waitForSelector('#localModelCards .model-card');await snap('runtime-desktop.png');
   await goTo('chat');await page.evaluate(()=>toast('Preview notifikasi · perubahan disimpan.'));await snap('toast-desktop.png');
   await page.evaluate(()=>{document.querySelectorAll('.toast').forEach(n=>n.remove());uiConfirm('Contoh dialog dokumentasi. Perubahan belum akan diterapkan.');});await snap('dialog-desktop.png');await page.keyboard.press('Escape');
-  for(const theme of ['light','dark']){await goTo('chat');await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);await snap('mascot-'+theme+'.png')}
+  for(const theme of ['light','dark']){await goTo('chat');await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);await snap('brand-'+theme+'.png')}
   await page.setViewportSize({width:390,height:844});await page.evaluate(()=>document.documentElement.dataset.theme='dark');
   await goTo('chat');await snap('chat-mobile.png');await panel();await snap('workbench-mobile.png');
   await goTo('office');await snap('workspace-mobile.png');

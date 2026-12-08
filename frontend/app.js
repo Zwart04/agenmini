@@ -270,9 +270,8 @@ function addApproval(el, id) {
 }
 async function runStream(path, body) {
   S.busy = true; $('#sendBtn').disabled = true;
-  window.Workbench?.busy(true);
   const th = $('#thread');
-  const st = document.createElement('div'); st.className = 'status'; st.setAttribute('role','status'); st.innerHTML = '<img class="brand-mascot" src="/static/mascot.png" alt=""><span class="spin"></span><span class="activity-label">Menghubungkan AI…</span><small class="activity-elapsed"></small>'; th.append(st);
+  const st = document.createElement('div'); st.className = 'status'; st.setAttribute('role','status'); st.innerHTML = '<img class="app-mark" src="/static/brand/app-icon.svg" alt=""><span class="spin"></span><span class="activity-label">Menghubungkan AI…</span><small class="activity-elapsed"></small>'; th.append(st);
   const started=Date.now(); const clock=setInterval(()=>{if(!document.hidden)st.querySelector('.activity-elapsed').textContent=Math.floor((Date.now()-started)/1000)+' dtk'},1000);
   $('#chatBackend').disabled=true;$('#chatModel').disabled=true;$('#chatModelApply').disabled=true;
   let draft = null, draftText = '';
@@ -294,7 +293,7 @@ async function runStream(path, body) {
       scrollEnd();
     });
   } catch (e) { addMsg({role: 'assistant', content: 'Koneksi terputus: ' + e.message + '. Jawaban tetap disimpan, muat ulang halaman.'}) }
-  clearInterval(clock); st.remove(); S.busy = false; window.Workbench?.busy(false); $('#chatBackend').disabled=$('#chatBackend').dataset.native==='1';$('#chatModel').disabled=false;$('#chatModelApply').disabled=false; $('#sendBtn').disabled = false; $('#input').focus();
+  clearInterval(clock); st.remove(); S.busy = false; $('#chatBackend').disabled=$('#chatBackend').dataset.native==='1';$('#chatModel').disabled=false;$('#chatModelApply').disabled=false; $('#sendBtn').disabled = false; $('#input').focus();
 }
 async function send() {
   const t = $('#input').value.trim(); const imgs = S.attach.slice();

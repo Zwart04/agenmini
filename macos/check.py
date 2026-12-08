@@ -60,6 +60,13 @@ def check(root, portable):
                 assert (data/'initial-password.txt').stat().st_mode & 0o777 == 0o600
                 with urllib.request.urlopen('http://127.0.0.1:'+gateway+'/health', timeout=5) as response:
                     assert response.status == 200
+            # The portable launcher opens the web UI, not a Finder .app bundle.
+            with urllib.request.urlopen(url+'/manifest.json', timeout=5) as response:
+                icons = json.load(response)['icons']
+            assert {icon['sizes'] for icon in icons} >= {'192x192', '512x512'}
+            for icon in icons:
+                with urllib.request.urlopen(url+icon['src'], timeout=5) as response:
+                    assert response.headers.get_content_type() == icon['type']
             client = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
             req = urllib.request.Request(url+'/api/login', data=json.dumps({'password': password}).encode(),
                                          headers={'Content-Type':'application/json', 'Origin':url})

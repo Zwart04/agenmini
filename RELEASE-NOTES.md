@@ -1,3 +1,8 @@
+# Agen Mini 0.13.1 — Ichneumon identity and local chat context
+
+- App, desktop packages, repository and download portal use the supplied monochrome Ichneumon mark. Product name and provider logos are unchanged.
+- Rust now prepares tool-call history and tool results for local small-model decisions. No new daemon, model, or runtime dependency. Tool authorization and approvals remain with the host application.
+
 # Agen Mini 0.13.0 — local tool decisions and Telegram transport
 
 - Direct web and Telegram chats can use Rust to propose a single tool action on supported small loopback models. The app validates the proposal and enforces current bot permissions before execution. Group chat remains text-only.

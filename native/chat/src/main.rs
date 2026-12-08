@@ -1,11 +1,17 @@
-use agenmini_chat::{decide, decision::Decision, infer, Failure, Turn};
+use agenmini_chat::{
+    decide,
+    decision::{Decision, HostMessage},
+    infer, Failure, Turn, MAX_INPUT,
+};
 use serde::Deserialize;
 use std::io::{self, Read};
 
 const HELP: &str = r#"agenmini-chat: loopback inference. One JSON turn on stdin.
 Example: {"address":"127.0.0.1:8080","model":"tiny","capacity":4096,"max_tokens":256,"messages":[{"role":"user","content":"Hello"}]}
 Optional api_key goes in stdin, never argv. capacity and max_tokens are token budgets.
-Default: text only. --decision: {turn: <same turn>, decision: {tools: [function declarations], allow_answer: bool}}.
+Default: text only. --decision: {turn, decision: {tools: [function declarations], allow_answer: bool}}.
+Decision turn.messages also accepts host assistant tool_calls (function.name and arguments object)
+and matching tool messages (tool_name and string content). Stdin limit: 128 KiB UTF-8 JSON.
 Decision mode proposes one validated action or answer. It cannot execute tools.
 Outputs JSON {content,tool_calls,stats}. Failure: nonzero exit, stderr diagnostic;
 stdout may contain {stats} for a metered but rejected completion. No retries or streaming."#;
@@ -27,17 +33,17 @@ fn run() -> Result<(), Failure> {
     }
     let mut input = Vec::new();
     io::stdin()
-        .take(131073)
+        .take(MAX_INPUT as u64 + 1)
         .read_to_end(&mut input)
         .map_err(|_| "Input gagal.")?;
-    if input.len() > 131072 {
+    if input.len() > MAX_INPUT {
         return Err("Input terlalu besar.".into());
     }
     let reply = if mode.is_some() {
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
         struct Input {
-            turn: Turn,
+            turn: Turn<HostMessage>,
             decision: Decision,
         }
         let input: Input =

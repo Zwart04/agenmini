@@ -21,7 +21,7 @@ panggilan model, atau akses VPS selama pengambilan gambar.
 | Pilihan model lokal | [PNG](runtime-desktop.png) | [Mobile](runtime-mobile.png) |
 | Notifikasi custom | [PNG](toast-desktop.png) | [Mobile](toast-mobile.png) |
 | Dialog custom | [PNG](dialog-desktop.png) | Contoh dialog, tanpa menjalankan perubahan |
-| Tema maskot | [Gelap](mascot-dark.png) | [Terang](mascot-light.png) |
+| Maskot versi 0.11 (arsip sebelum logo Ichneumon) | [Gelap](mascot-dark.png) | [Terang](mascot-light.png) |
 
 [GIF 1440 × 960](preview.gif) · [MP4 1920 × 1280](preview.mp4)
 

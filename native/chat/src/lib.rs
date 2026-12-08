@@ -1,11 +1,31 @@
 //! Single-turn, tool-free text inference. No proxy, redirects, DNS, retries, or tool execution.
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::{fmt, net::SocketAddr, time::Duration};
+use std::{fmt, io, net::SocketAddr, time::Duration};
 use ureq::{http::HeaderValue, Agent};
 
 pub mod decision;
-use decision::{Call, Decision};
+use decision::{Call, Decision, HostMessage};
+
+pub const MAX_INPUT: usize = 128 * 1024;
+
+// Serialize directly into a bounded buffer. In decision mode, quotes and control
+// bytes in evidence can be escaped twice (receipt JSON inside request JSON).
+struct BoundedBody(Vec<u8>);
+
+impl io::Write for BoundedBody {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if bytes.len() > MAX_INPUT - self.0.len() {
+            return Err(io::Error::other(CONTEXT_FULL));
+        }
+        self.0.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -16,10 +36,10 @@ pub struct Message {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Turn {
+pub struct Turn<M = Message> {
     pub address: SocketAddr,
     pub model: String,
-    pub messages: Vec<Message>,
+    pub messages: Vec<M>,
     pub capacity: usize,
     pub max_tokens: usize,
     #[serde(default)]
@@ -187,7 +207,15 @@ pub fn infer(turn: Turn) -> Result<Reply, Failure> {
     run(turn, None)
 }
 
-pub fn decide(turn: Turn, decision: Decision) -> Result<Reply, Failure> {
+pub fn decide(turn: Turn<HostMessage>, decision: Decision) -> Result<Reply, Failure> {
+    let turn = Turn {
+        address: turn.address,
+        model: turn.model,
+        messages: decision::fold(turn.messages)?,
+        capacity: turn.capacity,
+        max_tokens: turn.max_tokens,
+        api_key: turn.api_key,
+    };
     run(turn, Some(decision))
 }
 
@@ -210,7 +238,7 @@ fn run(mut turn: Turn, decision: Option<Decision>) -> Result<Reply, Failure> {
         #[serde(skip_serializing_if = "Option::is_none")]
         response_format: Option<Value>,
     }
-    let body = serde_json::to_vec(&Request {
+    let request = Request {
         model: &turn.model,
         messages: &turn.messages,
         stream: false,
@@ -218,8 +246,14 @@ fn run(mut turn: Turn, decision: Option<Decision>) -> Result<Reply, Failure> {
         temperature: 0.3,
         chat_template_kwargs: json!({"enable_thinking":false}),
         response_format,
-    })
-    .map_err(|_| "Permintaan tidak valid.")?;
+    };
+    let body = if decision.is_some() {
+        let mut body = BoundedBody(Vec::new());
+        serde_json::to_writer(&mut body, &request).map_err(|_| CONTEXT_FULL)?;
+        body.0
+    } else {
+        serde_json::to_vec(&request).map_err(|_| "Permintaan tidak valid.")?
+    };
     let agent: Agent = Agent::config_builder()
         .proxy(None)
         .max_redirects(0)

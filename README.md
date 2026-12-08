@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="frontend/mascot.png" width="88" alt="Agen Mini mascot">
+  <img src="frontend/brand/app-icon.svg" width="88" height="88" alt="Logo Agen Mini">
 </p>
 <h1 align="center">Agen Mini</h1>
 <p align="center"><strong>Your models. Your workspace. Work you can inspect.</strong></p>
