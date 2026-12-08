@@ -505,7 +505,7 @@ mod tests {
 
     #[test]
     fn token_charset_blocks_path_and_query_injection() {
-        assert!(token_shape("123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw"));
+        assert!(token_shape("0:test_only-fixture"));
         for bad in [
             "",
             "12345",
