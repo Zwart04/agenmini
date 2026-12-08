@@ -16,6 +16,7 @@ fn only_fixed_flags_private_home_and_complete_answer_cross_process_boundary() {
         .as_nanos();
     let dir = std::env::temp_dir().join(format!("acp-test-{}-{stamp}", std::process::id()));
     fs::create_dir(&dir).unwrap();
+    let dir = dir.canonicalize().unwrap(); // macOS temp_dir may traverse /var -> /private/var.
     let agent = dir.join("test agent");
     fs::write(&agent, r##"#!/bin/sh
 set -eu
