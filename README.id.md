@@ -14,6 +14,8 @@ Asisten AI pribadi untuk Windows dan Linux: chat web, Telegram, berkas dan tim b
 
 [Peta folder](docs/PROJECT-MAP.md) · [Audit keamanan](docs/SECURITY-AUDIT.md) · [Buy me a coffee ☕](https://tako.id/Zwart04/gift)
 
+**Komponen Rust:** [OAuth web, inferensi teks lokal, ACP, dan batas migrasi](docs/PROJECT-MAP.md#migrasi-rust-bertahap). Aplikasi masih menggunakan Python dan gateway kompatibilitas untuk fitur lain.
+
 ## Chat dan panel kerja
 
 [![Panel kode desktop, PNG resolusi 2×](docs/screenshots/workbench-desktop.png)](docs/screenshots/workbench-desktop.png)
@@ -24,7 +26,7 @@ Pilih model pada chat, gunakan **Dengan izin / Akses penuh**, lalu buka **Panel 
 
 Preview proyek berjalan di browser Anda dalam iframe terisolasi tanpa akses cookie aplikasi atau jaringan. HTML dengan CSS/JS lokal sederhana didukung; import module, aset luar dan backend perlu server proyek. Tab Browser menampilkan situs yang mengizinkan embedding, dengan **Buka tab** untuk situs yang menolaknya. Panel tampilan ini bukan browser otomatis agen dan tidak menggantikan mesin otomatisasi DOM.
 
-Untuk agen yang hanya membaca web, unduhan HTML adalah pilihan paling ringan. Lightpanda atau Chromium tetap opsional untuk interaksi otomatis; jangan memasangnya hanya untuk memakai panel. Animasi maskot memakai CSS di perangkat pengguna, tanpa server animasi.
+Untuk membaca web, unduhan HTML adalah pilihan paling ringan. Lightpanda atau Chromium tetap opsional; tidak diperlukan untuk membuka panel atau grup tim.
 
 ## Harness bawaan
 
@@ -52,7 +54,7 @@ Skill dan ingatan dapat dilihat, diedit dan dikosongkan. Self-improve menyimpan 
 
 Pilih **Pengaturan → Koneksi AI & model** untuk model lokal, API langsung atau gateway OAuth/API. Gateway adalah fork koneksi Go dari [9router-go](https://github.com/luqman-v1/9router-go), berdasarkan [9router](https://github.com/decolua/9router). Tidak menjalankan dashboard kedua atau fitur media/terminal/analitik router.
 
-Katalog berisi 90 provider chat dengan logo asli, termasuk OpenCode Free, MiMo Free dan Devin CLI tanpa login. Tersedia API key, OAuth, refresh token, pemilih model dan fallback. Gratis tetap mengikuti kuota/ketersediaan provider; seluruh akun OAuth belum diuji nyata. Gemini CLI/Antigravity memerlukan client aplikasi Google sesuai [panduan gateway](gateway/README.md).
+Katalog menyediakan API key, OAuth, refresh token, pemilih model dan fallback untuk provider yang mendukungnya. Kuota dan ketersediaan tetap mengikuti provider. Gemini CLI memerlukan client Google sesuai [panduan gateway](gateway/README.md). Antigravity (`agy`) bukan provider OAuth gateway; gunakan jalur ACP.
 
 [![Katalog provider terintegrasi, PNG resolusi 2×](docs/screenshots/providers-desktop.png)](docs/screenshots/providers-desktop.png)
 
@@ -67,7 +69,8 @@ Gateway memakai binary Go dengan SHA256, tanpa Node/compiler saat instalasi VPS.
 | Fedora | `.rpm` x86_64/aarch64 | Aplikasi + `agenmini` |
 | Arch / EndeavourOS / Manjaro | `.pkg.tar.zst` x86_64 | Aplikasi + `agenmini` |
 | GNU/Linux lain | `.tar.gz` amd64/arm64, glibc 2.35+ | Python privat, tanpa Docker |
-| macOS / platform lain | Source ZIP | Setup manual; belum ada installer native |
+| macOS Apple Silicon | Arsip portable arm64 | Lihat [panduan instalasi](docs/INSTALL.md) |
+| Intel Mac / platform lain | Source ZIP atau akses browser | Setup manual; tidak ada installer native |
 
 Pilih paket dari **[GitHub Releases](https://github.com/Zwart04/agenmini/releases/latest)**.
 Panduan Linux: **[pasang, update, remove dan data pribadi](CARA-PASANG-LINUX.md)**.
@@ -169,9 +172,7 @@ API yang sudah berjalan dapat digunakan langsung. Pengelolaan otomatis service L
 
 ## Preview aplikasi
 
-[![Workspace dan karakter tim, PNG resolusi 2×](docs/screenshots/workspace-desktop.png)](docs/screenshots/workspace-desktop.png)
-
-[Workspace tema terang](docs/screenshots/workspace-light.png) · [Pilihan harness](docs/screenshots/harness-desktop.png)
+Di **Tugas & Tim**, grup chat menggantikan ruangan berisi karakter. Pilih satu bot penerima dan kirim teks. Percakapan grup terpisah dari chat pribadi. [Pilihan harness](docs/screenshots/harness-desktop.png)
 
 <p>
   <a href="docs/screenshots/chat-mobile.png"><img src="docs/screenshots/chat-mobile.png" width="300" alt="Chat Agen Mini pada mobile, tangkapan 780 × 1688 piksel"></a>

@@ -32,16 +32,17 @@ def _secret() -> bytes:
 def make_token() -> str:
     exp = str(int(time.time()) + 30 * 86400)
     ver = db.setting("session_ver") or "1"
-    sig = hmac.new(_secret(), f"{exp}.{ver}".encode(), hashlib.sha256).hexdigest()
-    return f"{exp}.{ver}.{sig}"
+    payload = f'{exp}.{ver}.{secrets.token_hex(16)}'
+    sig = hmac.new(_secret(), payload.encode(), hashlib.sha256).hexdigest()
+    return f'{payload}.{sig}'
 
 
 def check_token(tok: str) -> bool:
     try:
-        exp, ver, sig = tok.split(".")
+        exp, ver, nonce, sig = tok.split('.')
         if int(exp) < time.time() or ver != (db.setting("session_ver") or "1"):
             return False
-        good = hmac.new(_secret(), f"{exp}.{ver}".encode(), hashlib.sha256).hexdigest()
+        good = hmac.new(_secret(), f'{exp}.{ver}.{nonce}'.encode(), hashlib.sha256).hexdigest()
         return hmac.compare_digest(good, sig)
     except Exception:
         return False
@@ -114,6 +115,9 @@ async def system_stats() -> dict:
         pass
     from . import runtime_status, local_models
     runtime = await runtime_status.state() if db.setting('llm_backend') == 'local' else {}
+    if db.setting('llm_backend') == 'openrouter':
+        from . import openrouter_web
+        runtime = {'ready': openrouter_web.connected()}
     hw = local_models.hardware()
     if hw.get('source') == 'host':
         mem['MemTotal'] = hw['ram_mb']; mem['MemAvailable'] = hw['available_mb']
@@ -175,6 +179,8 @@ async def login(request):
 
 @routes.post("/api/logout")
 async def logout(request):
+    from . import openrouter_web
+    await openrouter_web.close(session=openrouter_web.session_id(request.cookies[COOKIE]))
     resp = web.json_response({"ok": True})
     resp.del_cookie(COOKIE)
     return resp
@@ -200,10 +206,14 @@ async def list_bots(request):
 @routes.post("/api/bots")
 async def save_bot(request):
     data = await request.json()
-    if data.get("backend", "") not in ("", "auto", "router", "freellmapi", "online", "local"):
+    if data.get("backend", "") not in ("", "auto", "router", "freellmapi", "online", "local", "openrouter"):
         return web.json_response({"error":"Mesin bot tidak dikenal."}, status=400)
     backend=data.get('backend', '')
     selected=str(data.get('model', '')).strip()
+    if backend == 'openrouter':
+        from . import openrouter_web
+        openrouter_web.credentials()
+        if selected: data['model'] = openrouter_web.model_id(selected)
     if selected and backend in ('router', 'freellmapi', 'auto'):
         from . import router, free_router
         rows=[{'id':'smart'}] if backend=='auto' else (await router.state())['models'] if backend=='router' else await free_router.models()
@@ -610,6 +620,8 @@ async def set_settings(request):
             return web.json_response({"error": "Kata sandi minimal 8 karakter."}, status=400)
         db.set_setting("web_password_hash", hash_pw(data["new_password"]))
         db.set_setting("session_ver", str(int(db.setting("session_ver") or "1") + 1))
+        from . import openrouter_web
+        await openrouter_web.close()
     if "dns_aman" in data:  # sesi HTTP dibuat ulang supaya pilihan DNS langsung berlaku
         old = llm._session
         llm._session = None
@@ -645,7 +657,10 @@ async def start():
     app = web.Application(middlewares=[control.errors, auth_mw], client_max_size=16 * 1024 * 1024)  # unggahan gambar
     app.add_routes(control.routes)
     app.add_routes(native_apps.routes)
-    from . import workbench
+    from . import workbench, team_chat, openrouter_web
+    app.add_routes(openrouter_web.routes)
+    app.on_cleanup.append(openrouter_web.close)
+    app.add_routes(team_chat.routes)
     app.add_routes(workbench.routes)
     app.add_routes(routes)
     app.router.add_static("/static/", config.STATIC_DIR)

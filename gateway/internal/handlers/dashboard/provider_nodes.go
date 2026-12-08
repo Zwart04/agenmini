@@ -15,6 +15,7 @@ import (
 	json "encoding/json/v2"
 
 	"9router/proxy/internal/handlerutil"
+	"9router/proxy/internal/providers"
 )
 
 // ProviderNodeResponse is the JSON representation of a provider node with unpacked data fields.
@@ -84,6 +85,9 @@ func (h *DashboardHandler) HandleGetProviderNodes(w http.ResponseWriter, r *http
 			}
 		}
 
+		if providers.IsRetiredRoute(item.ID) || providers.IsRetiredRoute(item.Prefix) {
+			continue
+		}
 		res = append(res, item)
 	}
 
@@ -128,6 +132,10 @@ func (h *DashboardHandler) HandleCreateProviderNode(w http.ResponseWriter, r *ht
 	}
 	if req.Prefix == "" {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "prefix is required")
+		return
+	}
+	if providers.IsRetiredRoute(req.Prefix) {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, providers.ErrRetiredRoute.Error())
 		return
 	}
 

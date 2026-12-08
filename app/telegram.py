@@ -468,6 +468,9 @@ class TgBot:
             from . import harnesses
             if harnesses.external():
                 chat=db.chat_for(bot['id'],'tg',str(chat_id));hid=db.setting('harness_mode')
+                if harnesses.entry(hid).get('kind')=='acp':
+                    await self.send(chat_id,'Antigravity ACP memakai model bawaan agy; tidak ada override per chat.')
+                    return True
                 if len(parts)>1:
                     try:
                         result=harnesses.select_chat_model(hid,chat,parts[1]);await self.send(chat_id,result['message'])

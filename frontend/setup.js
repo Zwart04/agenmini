@@ -13,6 +13,7 @@ $('#setupProfile').value='template';$('#setupHarness').value='assisted';$('#setu
 const setupWizard=document.createElement('div');setupWizard.id='setupWizard';
 setupWizard.innerHTML=`<p class="setup-step" id="setupStepLabel">1 · Pilih sumber AI</p><div class="setup-source-grid"><button type="button" class="setup-source" data-setup-source="local" aria-pressed="false"><b>AI Lokal</b><span>Model berjalan di mesin Anda. Tidak memakai kuota provider online.</span></button><button type="button" class="setup-source" data-setup-source="online" aria-pressed="false"><b>AI Online</b><span>Hubungkan akun provider atau API key Anda.</span></button></div><section id="setupConnection" class="hidden"><div id="setupOnlineMethods" class="setup-source-grid hidden"><button type="button" class="setup-source" data-setup-method="gateway" aria-pressed="false"><b>Login akun / gateway</b><span>Pilih provider, login OAuth atau masukkan key, lalu pilih model.</span></button><button type="button" class="setup-source" data-setup-method="direct" aria-pressed="false"><b>API langsung</b><span>Masukkan URL /v1, API key, dan ID model dari provider.</span></button></div><div id="setupEndpoint" class="hidden"><label>URL model / API<input id="setupApiUrl" class="inp" type="url" placeholder="http://127.0.0.1:8080/v1"></label><label>API key (jika diperlukan)<input id="setupApiKey" class="inp" type="password" autocomplete="off"></label><button type="button" class="btn" id="setupDetect">Deteksi model lokal</button><p class="hint" id="setupDetectStatus" role="status"></p><label>ID model<input id="setupApiModel" class="inp" placeholder="ID model yang dilaporkan server/provider" list="setupDetectedModels"></label><datalist id="setupDetectedModels"></datalist></div><div id="setupManagedLocal" class="hidden"><label>Model lokal<select id="setupLocalChoice" class="inp"></select></label><p class="hint">Unduhan baru dimulai setelah Anda menyimpan pilihan. Status pemuatan ditampilkan setelah itu.</p></div><p id="setupConnectionHint" class="hint"></p></section><p id="setupConnectionResult" class="hint" role="status" aria-live="polite"></p>`;
 setupGuide.insertBefore(setupWizard,setupAdvanced);$('#setupDone').textContent='Simpan & uji koneksi';$('#setupDone').disabled=true;
+const nativeChoice=document.createElement('button');nativeChoice.type='button';nativeChoice.className='setup-source';nativeChoice.dataset.setupMethod='openrouter';nativeChoice.textContent='Login langsung dengan OpenRouter';$('#setupOnlineMethods').prepend(nativeChoice);
 const setupResume=document.createElement('button');setupResume.type='button';setupResume.className='btn hidden';setupResume.id='setupResume';setupResume.textContent='Uji koneksi yang sudah disimpan';setupWizard.append(setupResume);
 setupResume.onclick=async()=>{setupResume.disabled=true;try{const data=await api('/api/setup'),test=await api('/api/ai/test',{method:'POST',body:{backend:data.engine}}),after=await api('/api/setup');if(!test.ok||!after.complete)throw Error('Koneksi belum terverifikasi. Simpan dan uji pilihan koneksi kembali.');setupGuide.classList.add('hidden');renderSetupWizard();await refreshBots();go('chat');toast('Koneksi tersimpan sudah teruji.')}catch(e){$('#setupConnectionResult').textContent=e.message}finally{setupResume.disabled=false}};
 const setupState={source:'',method:'',managed:false,initialised:false,gatewaySelected:''};
@@ -22,6 +23,11 @@ function renderSetupWizard(){
  const active=!setupGuide.classList.contains('hidden'),gateway=setupState.source==='online'&&setupState.method==='gateway';
  if(active)$('#aiMode').textContent=setupState.source?'Menunggu uji koneksi':'Belum dipilih';
  setupConnectionNodes.forEach(n=>n.classList.toggle('setup-muted',active&&!(gateway&&['routerPanel','routerHeading','routerStatus'].includes(n.id))));
+ const nativeBox=$('#nativeOpenRouter');
+ if(active&&setupState.method==='openrouter'){
+  if(nativeBox.parentElement!==setupWizard)setupWizard.insertBefore(nativeBox,setupResume);
+  nativeBox.classList.remove('setup-muted');nativeBox.open=true;
+ }else if(nativeBox.parentElement===setupWizard){setupGuide.after(nativeBox);nativeBox.open=false}
  $('#setupConnection').classList.toggle('hidden',!setupState.source);$('#setupOnlineMethods').classList.toggle('hidden',setupState.source!=='online');
  const endpoint=setupState.method==='direct';$('#setupEndpoint').classList.toggle('hidden',!endpoint);$('#setupDetect').classList.toggle('hidden',setupState.source!=='local'||!endpoint);$('#setupManagedLocal').classList.toggle('hidden',setupState.method!=='managed');
  $$('[data-setup-source]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.setupSource===setupState.source)));$$('[data-setup-method]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.setupMethod===setupState.method)));
@@ -53,14 +59,14 @@ document.getElementById('setupDone').onclick=async()=>{
  const b=$('#setupDone'),result=$('#setupConnectionResult');b.disabled=true;b.classList.add('is-loading');result.textContent='Menyimpan pilihan AI…';
  try{
   if(!setupState.source||!setupState.method)throw Error('Pilih AI Lokal atau Online dan cara koneksinya dahulu.');
-  const model=setupState.method==='managed'?$('#setupLocalChoice').value:setupState.method==='gateway'?$('#routerModel').value:$('#setupApiModel').value;
+  const model=setupState.method==='openrouter'?'':setupState.method==='managed'?$('#setupLocalChoice').value:setupState.method==='gateway'?$('#routerModel').value:$('#setupApiModel').value;
   if(setupState.method==='gateway'&&(!setupState.gatewaySelected||model!==setupState.gatewaySelected))throw Error('Pilih model secara jelas pada daftar gateway sebelum menguji koneksi.');
   await api('/api/setup',{method:'POST',body:{source:setupState.source,connection:setupState.method,url:$('#setupApiUrl').value,api_key:$('#setupApiKey').value,model,local_model:model,profile:$('#setupProfile').value,harness:$('#setupHarness').value,full_access:$('#setupFullAccess').checked,bot_templates:$('#setupBotTemplates').checked,password,swap_gb:Number($('#setupSwap').value)}});
   $('#setupPassword').value='';$('#setupPasswordConfirm').value='';
   if(password){location.reload();return}
   if(setupState.method==='managed'&&!(await api('/api/runtime')).ready){result.textContent='Model sedang disiapkan. Tunggu status siap, lalu klik Simpan & uji koneksi untuk memeriksa jawabannya.';aiDraftMode='local';await loadAI();renderSetupWizard();return}
   result.textContent='Menguji jawaban nyata dari model…';
-  const test=await api('/api/ai/test',{method:'POST',body:{backend:setupState.method==='managed'?'local':setupState.method==='gateway'?'router':'online',model}});
+  const test=await api('/api/ai/test',{method:'POST',body:{backend:setupState.method==='openrouter'?'openrouter':setupState.method==='managed'?'local':setupState.method==='gateway'?'router':'online',model}});
   if(!test.ok)throw Error('Model merespons, tetapi pemeriksaan instruksi belum lulus. Coba model lain atau ulangi uji.');
   setupGuide.classList.add('hidden');renderSetupWizard();await refreshBots();go('chat');toast('Koneksi model teruji. Orchestrator siap digunakan.');
  }catch(e){result.textContent=e.message+' Pilihan tersimpan tetap bisa diperbaiki di sini.';result.setAttribute('role','alert')}

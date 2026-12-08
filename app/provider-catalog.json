@@ -50,15 +50,6 @@
     "logo": "/static/providers/tokenharbor.png"
   },
   {
-    "id": "antigravity",
-    "name": "Antigravity",
-    "category": "oauth",
-    "alias": "ag",
-    "noAuth": false,
-    "website": "https://antigravity.google",
-    "logo": "/static/providers/antigravity.png"
-  },
-  {
     "id": "claude",
     "name": "Claude Code",
     "category": "oauth",

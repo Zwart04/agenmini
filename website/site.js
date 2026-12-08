@@ -37,9 +37,11 @@ function render(){
   row('zip','Windows portable + CLI','.zip · extract, then run the launcher / agenmini.cmd',asset(n=>/^agenmini-.*-windows-x64\.zip$/.test(n)));
   note.textContent='Your data is stored in your Windows account, separately from the program. Install updates in the same location. CLI: open Start Menu → Agen Mini CLI, or run .\\agenmini.cmd from the portable folder. Change keys, providers and models in Settings.';setCommand('.\\agenmini.cmd model');
  }else{
-  summary.textContent='macOS and other platforms: use source for the local web interface and CLI.';
+  summary.textContent='macOS and other platforms';
+  const mac=asset(n=>n.endsWith('-macos-arm64.tar.gz'));
+  if(mac)row('mac','macOS · Apple Silicon','Portable archive · verify SHA256 before extracting',mac,n=>'tar -xzf '+n);
   row('src','Source + CLI','Requires Python 3.12, Node.js and app dependencies',asset(n=>n==='agenmini-source.zip'));
-  note.textContent='No native macOS, Android or iOS installer is available yet. You can also access your own Agen Mini VPS from those devices. Source requires manual setup.';setCommand('DATA_DIR="$HOME/.local/share/agenmini" python -m app.cli model');
+  note.textContent='Intel Macs use source setup. Mobile devices can open the web interface of their own Agen Mini server; there is no Android or iOS installer.';setCommand(mac?'tar -xzf '+mac.name:'DATA_DIR="$HOME/.local/share/agenmini" python -m app.cli model');
  }
  const source=asset(n=>n==='agenmini-source.zip');if(source)document.querySelector('#source-download').href=source.url;
 }

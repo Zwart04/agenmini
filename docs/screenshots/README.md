@@ -15,7 +15,7 @@ panggilan model, atau akses VPS selama pengambilan gambar.
 | Chat | [PNG](chat-desktop.png) | [Mobile](chat-mobile.png) |
 | Panel kerja | [PNG](workbench-desktop.png) | [Mobile](workbench-mobile.png) · [Tema terang](workbench-light.png) |
 | Editor lebih dekat | [Detail PNG](editor-detail.png) | Potongan panel asli |
-| Workspace tim | [PNG](workspace-desktop.png) | [Mobile](workspace-mobile.png) · [Tema terang](workspace-light.png) |
+| Workspace tim versi 0.11 (sebelum grup chat) | [PNG arsip](workspace-desktop.png) | [Mobile](workspace-mobile.png) · [Tema terang](workspace-light.png) |
 | Katalog provider | [PNG](providers-desktop.png) | [Mobile](providers-mobile.png) |
 | Harness dan self-improve | [PNG](harness-desktop.png) | [Mobile](harness-mobile.png) |
 | Pilihan model lokal | [PNG](runtime-desktop.png) | [Mobile](runtime-mobile.png) |

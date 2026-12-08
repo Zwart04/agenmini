@@ -69,6 +69,7 @@ def build():
         for name in ('LICENSE','THIRD_PARTY_NOTICES.md','requirements.lock','README.md','CARA-PASANG-LINUX.md'):shutil.copy2(ROOT/name,app/name)
         copy_source(ROOT/'docs',app/'docs')
         (app/'bin').mkdir();shutil.copy2(gateway,app/'bin/agenmini-gateway');(app/'bin/agenmini-gateway').chmod(0o755)
+        run(sys.executable,ROOT/'build_native.py',app/'bin')
         # Keep the gateway's upstream MIT terms alongside its binary.
         shutil.copy2(ROOT/'gateway/LICENSE',app/'bin/GATEWAY-LICENSE')
         for prefix in ('usr/bin','usr/share/applications','usr/share/icons/hicolor/256x256/apps','usr/share/licenses/agenmini'):

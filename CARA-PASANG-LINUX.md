@@ -4,6 +4,8 @@ Paket native menyediakan menu aplikasi **Agen Mini** dan perintah `agenmini`.
 Python privat dan gateway Go ikut dalam paket. Antarmuka memakai browser lokal,
 tanpa Electron, Docker, unduhan model, atau layanan root. Node.js, Git dan
 xdg-utils dipasang sebagai dependensi distro; harness eksternal tetap opsional.
+`agenmini-oauth`, `agenmini-acp` dan `agenmini-chat` ada di `/opt/agenmini/bin`,
+berdampingan dengan `server`. Tidak perlu memasang Rust.
 
 Unduh dari [rilis resmi](https://github.com/Zwart04/agenmini/releases/latest).
 Pilih amd64/x86_64 untuk Intel/AMD, arm64/aarch64 untuk ARM.

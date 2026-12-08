@@ -24,6 +24,8 @@
 
 > **Public preview.** Packages and checksums are on [GitHub Releases](https://github.com/Zwart04/agenmini/releases/latest). Provider quotas and local-model availability vary, so expect rough edges.
 
+**Rust components:** [OAuth, local text inference, Antigravity ACP and migration boundaries](docs/PROJECT-MAP.md#migrasi-rust-bertahap). The app still uses Python and the compatibility gateway for other features.
+
 ## What you get
 
 - **Bring your own model.** Use a local OpenAI-compatible endpoint, a direct API key, or the built-in OAuth/API connection gateway. Pick a model per chat or per bot.
@@ -71,7 +73,7 @@ Read code, review changes, and inspect tool activity without leaving the convers
 <details>
 <summary>Team workspace, provider catalog, and mobile views</summary>
 
-[![Team workspace](docs/screenshots/workspace-desktop.png)](docs/screenshots/workspace-desktop.png)
+The source version replaces the character workspace with a shared text room. Address one bot at a time; private chats stay separate.
 
 [![Integrated provider catalog](docs/screenshots/providers-desktop.png)](docs/screenshots/providers-desktop.png)
 
@@ -97,7 +99,8 @@ These workspace images use documentation demo data. The model-generated benchmar
 | Fedora | `.rpm`, x86_64 / aarch64 | App + CLI |
 | Arch / EndeavourOS / Manjaro | `.pkg.tar.zst`, x86_64 | App + CLI |
 | Other GNU/Linux | `.tar.gz`, amd64 / arm64, glibc 2.35+ | Bundled Python + gateway |
-| macOS / other | Source ZIP, manual setup | No native installer yet |
+| macOS Apple Silicon | Portable archive | See [installation and limits](docs/INSTALL.md) |
+| Intel macOS / other | Source ZIP or browser client | Manual setup; no native installer |
 
 Linux packages bundle Python and the Go connection gateway. **Node.js, Git, and xdg-utils are system dependencies**; portable installs need them too. The desktop app opens in your existing browser. Packages contain no model weights and no provider accounts.
 

@@ -29,7 +29,6 @@ const (
 // sensitiveProviders mirrors upstream SENSITIVE_PROVIDERS: Google Cloud accounts
 // get a longer gap between refreshes to avoid bursting the token endpoint.
 var sensitiveProviders = map[string]bool{
-	"antigravity": true,
 	"gemini-cli":  true,
 }
 
@@ -53,7 +52,7 @@ type ConnectionNeedingRefresh struct {
 func SelectConnectionsNeedingRefresh(conns []*models.ProviderConnection, now time.Time) []ConnectionNeedingRefresh {
 	var out []ConnectionNeedingRefresh
 	for _, c := range conns {
-		if c == nil {
+		if c == nil || providers.IsRetiredRoute(c.Provider) {
 			continue
 		}
 		var data struct {

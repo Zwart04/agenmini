@@ -35,7 +35,7 @@ def build():
     shutil.copytree(python_root,payload/'runtime',ignore=shutil.ignore_patterns('__pycache__','*.pyc','test','tests','cache','pip-selfcheck.json'))
     shutil.copytree(ROOT/'app',payload/'server/app',ignore=shutil.ignore_patterns('__pycache__','*.pyc'))
     shutil.copytree(ROOT/'frontend',payload/'server/frontend')
-    for name in ('requirements.lock','README.md','CARA-PASANG-WINDOWS.txt','UNINSTALL.md','LICENSE'):
+    for name in ('requirements.lock','README.md','CARA-PASANG-WINDOWS.txt','UNINSTALL.md','LICENSE','THIRD_PARTY_NOTICES.md'):
         if (ROOT/name).is_file():shutil.copy2(ROOT/name,payload/name)
     (payload/'docs').mkdir()
     for name in ('DEEPSEEK-CORE.md','deepseek-harness.LICENSE','HARNESSES.md','BRANDING.md','PROJECT-MAP.md','SECURITY-AUDIT.md'):
@@ -48,6 +48,8 @@ def build():
     if hashlib.sha256(data).hexdigest()!=expected:raise ValueError('Node SHA256 failed')
     scratch=ROOT/'windows/node-download';scratch.mkdir(exist_ok=True);unzip(data,scratch);node_root=scratch/node_zip.removesuffix('.zip')
     shutil.copytree(node_root,payload/'bin');shutil.rmtree(scratch)
+    from build_native import stage
+    stage(payload/'bin')
     release=json.loads(get('https://api.github.com/repos/git-for-windows/git/releases/latest'))
     asset=next(a for a in release['assets'] if re.fullmatch(r'MinGit-[\d.]+-64-bit.zip',a['name']))
     digest=asset.get('digest','')

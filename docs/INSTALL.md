@@ -139,21 +139,53 @@ services while retaining data/models. `agen hapus --all` also erases its private
 data after confirmation; back up first. It does not uninstall Docker or remove
 unrelated projects. [Removal reference](../UNINSTALL.md)
 
+## macOS Apple Silicon: portable archive
+
+For releases that include `agenmini-VERSION-macos-arm64.tar.gz`, download the
+archive and its `.sha256` from the same release. In Terminal (replace VERSION):
+
+```sh
+shasum -a 256 -c agenmini-VERSION-macos-arm64.tar.gz.sha256
+tar -xzf agenmini-VERSION-macos-arm64.tar.gz
+cd agenmini-VERSION-macos-arm64
+./agenmini
+```
+
+Open `http://127.0.0.1:8765`. In another terminal in the extracted folder, run
+`./agenmini password` for your private initial password. Ctrl-C in the first
+terminal stops the web server and gateway. Data stays in
+`~/Library/Application Support/AgenMini` (override: `AGENMINI_DATA_DIR`). To
+update, stop the app, back up this data and extract the new archive into a new
+folder. Removing the extracted folder does not remove private data.
+
+This is a foreground portable distribution, not a signed/notarized installer,
+`.app` or background service. Python, the Rust helpers and compatibility gateway
+are bundled; Git, Node.js, provider accounts and model servers are not. Install
+the system tools your workflows need. Do not run as root or disable Gatekeeper.
+There is no Intel Mac portable. Source setup remains available below.
+
 ## macOS / source setup
 
-No native macOS installer is currently published. Source setup requires Python
-3.12, Node.js, Git, and the dependencies in `requirements.lock`.
+From the extracted source ZIP, use Python 3.12, Git, Node.js, a stable Rust
+toolchain and the macOS command-line build tools. Build the helpers locally and
+point the app at those exact files (no lookup on PATH):
 
 ```sh
 python3.12 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements.lock
+cargo build --workspace --release --locked --bins
+export AGEN_OAUTH_BIN="$PWD/target/release/agenmini-oauth"
+export AGEN_ACP_BIN="$PWD/target/release/agenmini-acp"
+export AGEN_CHAT_BIN="$PWD/target/release/agenmini-chat"
 DATA_DIR="$HOME/.local/share/agenmini" WEB_HOST=127.0.0.1 \
   WEB_PORT_INTERNAL=8765 WEB_TLS=0 LLM_BACKEND=online python -m app.main
 ```
 
-The first launch prints a generated password; open `http://127.0.0.1:8765`.
-This is manual source setup, not a verified native macOS package. You can also
-use the web interface of your own VPS from a macOS or mobile browser.
+The first source launch prints a generated password; open `http://127.0.0.1:8765`.
+Source setup does not start a gateway. Source defaults to Python for group chat;
+set `AGENMINI_TEAM_CHAT_ENGINE=loopback` for eligible local text turns, or
+`python` to opt out on packaged installations. See [migration scope and cutover
+criteria](PROJECT-MAP.md#migrasi-rust-bertahap).
 
 [Back to README](../README.md) · [Report a problem](https://github.com/Zwart04/agenmini/issues)

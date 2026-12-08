@@ -86,3 +86,16 @@ async def test_busy_setup_rejects_connection_change_before_writing(isolated,monk
         assert r.status==400 and 'tugas AI aktif' in (await r.json())['error']
         assert db.setting('llm_backend')==old and db.setting('setup_profile')=='pending'
     finally:await client.close()
+
+
+@pytest.mark.asyncio
+async def test_absent_acp_does_not_commit_setup_or_preference(isolated, monkeypatch):
+    monkeypatch.delenv('AGEN_ACP_BIN', raising=False)
+    app=aio.Application(middlewares=[control.errors,web.auth_mw]);app.add_routes(control.routes);app.add_routes(web.routes)
+    async with TestClient(TestServer(app)) as client:
+        headers={'Cookie':'agen_sesi='+web.make_token()}
+        before=(db.setting('harness_mode'),db.setting('web_password_hash'),db.setting('setup_profile'))
+        for path,data in [('/api/setup',{'profile':'blank','harness':'agy','password':'unused-test-password'}),('/api/settings',{'harness_mode':'agy'})]:
+            r=await client.post(path,headers=headers,json=data)
+            assert r.status==400 and 'AGEN_ACP_BIN' in (await r.json())['error']
+            assert before==(db.setting('harness_mode'),db.setting('web_password_hash'),db.setting('setup_profile'))

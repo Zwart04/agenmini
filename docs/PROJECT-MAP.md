@@ -14,6 +14,7 @@ belum tentu berisi aplikasi selesai; periksa `results.json` dan laporan
 | app/ | Backend Python: agen, harness, ingatan, skill, Telegram dan API |
 | frontend/ | Tampilan ringan HTML/CSS/JS, provider dan maskot |
 | gateway/ | Koneksi provider Go, OAuth dan API |
+| native/ | Komponen Rust: konektor OAuth mandiri dan klien Antigravity ACP (build dari source) |
 | tests/ | Tes regresi yang tetap dipakai setiap revisi; bukan sampah |
 | scripts/ | Evaluasi model nyata dan pemeriksaan rahasia |
 | docs/ | Panduan, atribusi, screenshot dan hasil pengujian |
@@ -43,3 +44,12 @@ revisi lokal disimpan di .local-tools; tidak diunduh lagi dan tidak ikut ZIP.
 Simpan pengerjaan berikutnya di folder proyek ini. Model, hasil benchmark,
 konfigurasi privat dan alat lokal tetap diabaikan Git; tidak perlu membuat
 salinan proyek baru di direktori lain.
+
+## Migrasi Rust bertahap
+
+1. **Source saat ini — grup tim.** Grup berisi pemilik dan bot aktif. Pilih satu penerima; hanya percakapan grup yang menjadi konteks. Tidak ada alat, siaran ke semua bot, atau penyalinan chat pribadi. Pesan dan jawaban tersimpan di SQLite lama tanpa mengubah riwayat chat lama. Untuk tugas yang membutuhkan alat atau persetujuan, tetap gunakan chat langsung dan panel kerja.
+2. **OpenRouter tanpa 9router.** Di **Koneksi AI & model → OpenRouter · login langsung (Rust)**, buka situs persetujuan, periksa batas belanja dan masa berlaku, lalu tempel kode sekali pakai kembali pada sesi Agen Mini yang sama. Gunakan HTTPS atau loopback. Kunci hanya ada di memori server; setelah restart, hubungkan ulang. Memutuskan koneksi di aplikasi tidak mencabut kunci di OpenRouter. [Kontrak PKCE provider](https://openrouter.ai/docs/guides/overview/auth/oauth). CLI lokal masih tersedia: `cargo run --release --locked -p agenmini-oauth -- chat --model openrouter/free`.
+3. **Source saat ini — Antigravity.** Gunakan hanya CLI resmi `agy acp` dan klien Rust; tidak ada fallback OAuth/API Antigravity. Pengaturan admin dan batas izin di [panduan harness](HARNESSES.md). Jalur gateway lama untuk provider lain tetap ada; jangan hapus akun atau volume gateway saat mencoba versi source.
+4. **Chat teks lokal.** `agenmini-chat` menjalankan inferensi tanpa alat pada endpoint OpenAI-compatible loopback. Anggaran konteks membuang giliran lama lebih dulu dan mempertahankan pesan terbaru; bila permintaan itu sendiri tidak muat, pemanggilan ditolak. Mode ini tidak menambah atau melatih bobot model. Bangun dari source dengan `cargo build --release --locked --workspace`.
+5. **Cakupan berikutnya.** Provider lain masih memakai jalur kompatibilitas. Chat beralat, persetujuan, penyimpanan SQLite, web dan Telegram masih memakai mesin Python. Jangan memindahkan data atau menghapus gateway sebelum kontrak provider, hak alat, dan pemulihan percakapan teruji. CLI pihak ketiga tetap runtime upstream opsional.
+6. **Cutover terakhir — distribusi.** Bandingkan ukuran paket, RSS idle/aktif dan latensi pada mesin/model sama. Uji pemasangan bersih, upgrade, restore backup dan rollback di Windows, Linux amd64/arm64, serta VPS. Hapus runtime Python/Go dari paket hanya sesudah fitur dan pemulihan data terbukti setara. Rilis yang sudah terbit tidak berubah oleh build source ini.

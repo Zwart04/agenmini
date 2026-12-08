@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"9router/proxy/internal/models"
+	"9router/proxy/internal/providers"
 )
 
 // providerConnectionColumns is the single column list every connection read
@@ -33,6 +34,9 @@ func scanConnection(scan func(dest ...any) error, conn *models.ProviderConnectio
 // CreateProviderConnection inserts a new provider connection carrying just an
 // API key, the shape OAuth imports and CLI provisioning use.
 func (r *Repo) CreateProviderConnection(id, provider, authType, name string, apiKey string) error {
+	if providers.IsRetiredRoute(provider) {
+		return providers.ErrRetiredRoute
+	}
 	data, err := json.Marshal(map[string]string{"apiKey": apiKey})
 	if err != nil {
 		return fmt.Errorf("marshal provider connection data: %w", err)
@@ -53,6 +57,9 @@ func (r *Repo) CreateProviderConnection(id, provider, authType, name string, api
 // falls back to max(existing priority for the provider) + 1, matching upstream
 // connectionsRepo when the caller omits priority.
 func (r *Repo) CreateProviderConnectionFull(id, provider, authType, name string, priority *int, dataJSON string) error {
+	if providers.IsRetiredRoute(provider) {
+		return providers.ErrRetiredRoute
+	}
 	if dataJSON == "" {
 		dataJSON = "{}"
 	}
@@ -93,7 +100,7 @@ func (r *Repo) NextConnectionPriority(provider string) (int, error) {
 // are the ones deduped by name: oauth and access_token rows are identified by
 // their account, and the user manages their duplicates by hand.
 func (r *Repo) GetProviderConnectionByName(provider, authType, name string) (*models.ProviderConnection, error) {
-	if name == "" {
+	if name == "" || providers.IsRetiredRoute(provider) {
 		return nil, nil
 	}
 	var conn models.ProviderConnection
@@ -126,6 +133,9 @@ func (r *Repo) GetProviderConnectionByID(id string) (*models.ProviderConnection,
 	}
 	if err != nil {
 		return nil, err
+	}
+	if providers.IsRetiredRoute(conn.Provider) {
+		return nil, nil
 	}
 	return &conn, nil
 }
@@ -165,7 +175,7 @@ func (r *Repo) GetConnectedProviders(ctx context.Context) (map[string]struct{}, 
 		if err := rows.Scan(&provider); err != nil {
 			return nil, fmt.Errorf("get connected providers: scan: %w", err)
 		}
-		if provider != "" {
+		if provider != "" && !providers.IsRetiredRoute(provider) {
 			out[provider] = struct{}{}
 		}
 	}
@@ -200,6 +210,9 @@ func (r *Repo) GetProviderConnections(provider string, activeOnly bool) ([]*mode
 		var conn models.ProviderConnection
 		if err := scanConnection(rows.Scan, &conn); err != nil {
 			return nil, err
+		}
+		if providers.IsRetiredRoute(conn.Provider) {
+			continue
 		}
 		connections = append(connections, &conn)
 	}

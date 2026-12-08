@@ -1,0 +1,47 @@
+name: macOS source and portable
+on: [push, workflow_dispatch]
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.1'
+          cache-dependency-path: gateway/go.sum
+      - run: rustup default stable
+      - name: Exercise installation from actual release source ZIP
+        run: |
+          python build_release.py
+          mkdir "$RUNNER_TEMP/source"
+          unzip -q dist/agenmini-source.zip -d "$RUNNER_TEMP/source"
+          cd "$RUNNER_TEMP/source/agenmini"
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install --only-binary=:all: -r requirements.lock
+          cargo build --release --locked --workspace --bins
+          "$RUNNER_TEMP/venv/bin/python" macos/check.py source .
+      - name: Build, relocate and exercise portable with bundled interpreter
+        run: |
+          python -m pip install uv==0.12.23
+          cd "$RUNNER_TEMP/source/agenmini"
+          python macos/build.py
+          cd dist
+          shasum -a 256 -c *-macos-arm64.tar.gz.sha256
+          mkdir "$RUNNER_TEMP/relocated app"
+          tar -xzf *-macos-arm64.tar.gz -C "$RUNNER_TEMP/relocated app"
+          python ../macos/check.py portable "$RUNNER_TEMP/relocated app/"agenmini-*-macos-arm64
+          cp *-macos-arm64.tar.gz* "$GITHUB_WORKSPACE/dist/"
+      - uses: actions/upload-artifact@v4
+        if: github.event.repository.private != true
+        with:
+          name: macos-portable-arm64
+          path: dist/*-macos-arm64.tar.gz*
+          if-no-files-found: error

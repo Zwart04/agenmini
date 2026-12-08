@@ -2,8 +2,11 @@ package db
 
 import (
 	"database/sql"
+	json "encoding/json/v2"
+	"slices"
 
 	"9router/proxy/internal/models"
+	"9router/proxy/internal/providers"
 )
 
 // comboColumns is the shared column list for every combos read.
@@ -103,6 +106,42 @@ func (r *Repo) GetCombos() ([]*models.Combo, error) {
 	// read can never hold two pooled connections at once.
 	for _, combo := range combos {
 		resolveComboStrategy(combo, settings)
+	}
+	if len(combos) > 0 {
+		aliases, err := r.GetModelAliases()
+		if err != nil {
+			return nil, err
+		}
+		// Reject the whole saved strategy rather than silently switching its seats.
+		blocked := map[string]bool{}
+		parents := map[string][]string{}
+		var queue []string
+		for _, c := range combos {
+			var seats []string
+			invalid := json.Unmarshal([]byte(c.Models), &seats) != nil
+			if settings != nil && settings.ComboStrategies[c.Name].JudgeModel != "" {
+				seats = append(seats, settings.ComboStrategies[c.Name].JudgeModel)
+			}
+			for _, seat := range seats {
+				parents[seat] = append(parents[seat], c.Name)
+				invalid = invalid || providers.IsRetiredRoute(seat) || providers.IsRetiredRoute(aliases[seat])
+			}
+			if invalid || providers.IsRetiredRoute(c.Name) {
+				blocked[c.Name] = true
+				queue = append(queue, c.Name)
+			}
+		}
+		for len(queue) > 0 {
+			name := queue[0]
+			queue = queue[1:]
+			for _, parent := range parents[name] {
+				if !blocked[parent] {
+					blocked[parent] = true
+					queue = append(queue, parent)
+				}
+			}
+		}
+		combos = slices.DeleteFunc(combos, func(c *models.Combo) bool { return blocked[c.Name] })
 	}
 	return combos, nil
 }

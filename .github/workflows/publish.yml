@@ -16,11 +16,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Require successful Linux and installed Windows checks for this commit
+      - name: Require all platform, native, harness and security checks for this commit
         shell: bash
         run: |
           set -euo pipefail
-          for workflow in test.yml windows.yml linux.yml harnesses.yml secrets.yml; do
+          for workflow in test.yml windows.yml linux.yml macos.yml native.yml harnesses.yml secrets.yml; do
             run_id=$(gh run list --workflow "$workflow" --commit "$GITHUB_SHA" --limit 1 --json databaseId --jq '.[0].databaseId')
             test -n "$run_id" && test "$run_id" != null
             gh run watch "$run_id" --exit-status
@@ -28,6 +28,7 @@ jobs:
             if test "$workflow" = windows.yml; then echo "WINDOWS_RUN=$run_id" >> "$GITHUB_ENV"; fi
             if test "$workflow" = test.yml; then echo "TEST_RUN=$run_id" >> "$GITHUB_ENV"; fi
             if test "$workflow" = linux.yml; then echo "LINUX_RUN=$run_id" >> "$GITHUB_ENV"; fi
+            if test "$workflow" = macos.yml; then echo "MACOS_RUN=$run_id" >> "$GITHUB_ENV"; fi
           done
       - name: Build source and VPS assets and obtain tested Windows installer
         shell: bash
@@ -42,6 +43,7 @@ jobs:
             gh run download "$TEST_RUN" --name gateway-binaries --dir dist
             gh run download "$LINUX_RUN" --name linux-packages-amd64 --dir dist
             gh run download "$LINUX_RUN" --name linux-packages-arm64 --dir dist
+            gh run download "$MACOS_RUN" --name macos-portable-arm64 --dir dist
           fi
           python3 - <<'PY'
           import hashlib,re,zipfile
@@ -70,10 +72,10 @@ jobs:
           if test "$PRIVATE_RELEASE" = true; then
             test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true
             test "$(gh release view "$tag" --json targetCommitish --jq .targetCommitish)" = "$GITHUB_SHA"
-            gh release upload "$tag" dist/*.zip dist/*.exe dist/*.deb dist/*.rpm dist/*.pkg.tar.zst dist/*-linux-*.tar.gz dist/*.sha256 dist/pasang-vps.sh dist/SHA256SUMS dist/agenmini-gateway-linux-amd64 dist/agenmini-gateway-linux-arm64 --clobber
+            gh release upload "$tag" dist/*.zip dist/*.exe dist/*.deb dist/*.rpm dist/*.pkg.tar.zst dist/*-linux-*.tar.gz dist/*-macos-*.tar.gz dist/*.sha256 dist/pasang-vps.sh dist/SHA256SUMS dist/agenmini-gateway-linux-amd64 dist/agenmini-gateway-linux-arm64 --clobber
             gh release edit "$tag" --title "Agen Mini $tag — private preview" --notes-file release-notes.md
           else
-            gh release create "$tag" dist/*.zip dist/*.exe dist/*.deb dist/*.rpm dist/*.pkg.tar.zst dist/*-linux-*.tar.gz dist/*.sha256 dist/pasang-vps.sh dist/SHA256SUMS dist/agenmini-gateway-linux-amd64 dist/agenmini-gateway-linux-arm64 --draft --target "$GITHUB_SHA" --title "Agen Mini $tag" --notes-file release-notes.md
+            gh release create "$tag" dist/*.zip dist/*.exe dist/*.deb dist/*.rpm dist/*.pkg.tar.zst dist/*-linux-*.tar.gz dist/*-macos-*.tar.gz dist/*.sha256 dist/pasang-vps.sh dist/SHA256SUMS dist/agenmini-gateway-linux-amd64 dist/agenmini-gateway-linux-arm64 --draft --target "$GITHUB_SHA" --title "Agen Mini $tag" --notes-file release-notes.md
           fi
           gh release edit "$tag" --draft=false
           mkdir public-verification

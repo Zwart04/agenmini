@@ -10,11 +10,11 @@
 | `theme.css` | Warna/variabel tema terang dan gelap |
 | `base.css` | Tata letak dasar, sidebar, chat, formulir dan kontrol |
 | `control.css` | Panel koneksi, model, setup dan komponen admin |
-| `office.css` | Karakter, aksesori, ruangan, bubble dan animasi kantor |
-| `layout.css` | Sistem desain akhir, hierarki tab, kartu, chat, studio, responsivitas dan dialog |
+| `office.css` | Percakapan grup, aktivitas, pelajaran dan panel terkait |
+| `layout.css` | Sistem desain akhir, hierarki tab, kartu, chat, responsivitas dan dialog |
 | `app.js` | State, helper API, ikon, chat, formulir bot/skill/ingatan/jadwal/pengaturan |
 | `ui-state.js` | Menjaga draft, fokus dan scroll saat data diperbarui |
-| `office.js` | Posisi karakter, ruangan, presence dan bubble aktual |
+| `team-chat.js` | Riwayat grup, pilihan penerima dan pengiriman pesan saat grup dibuka |
 | `office-learning.js` | Diskusi, pelajaran dan pemakaian token/biaya |
 | `social.js` | Formulir koneksi akun sosial |
 | `control.js` | Koneksi AI/MCP, alat admin, aktivitas dan dialog rincian |
@@ -38,7 +38,7 @@ Backend melayani folder ini sebagai `/static/`; URL tersebut dipertahankan untuk
 
 ## Instruksi yang bisa diberikan kepada AI lain
 
-> Perbaiki desain Agen Mini dalam folder `frontend/`. Baca `README.md` dan `DESIGN.md` di folder tersebut. Pertahankan empat menu, navigasi tab, kantor, semua fitur, ID/data-attribute yang digunakan JavaScript, endpoint API, urutan script dan perilaku draft/scroll. Gunakan CSS ringan dan aset lokal; jangan menambah framework atau dependensi berat. Periksa tema terang/gelap, desktop 1024/1280/1440 dan mobile 320/390/430. Jangan mengubah backend, data pengguna atau aturan izin demi perubahan visual.
+> Perbaiki desain Agen Mini dalam folder `frontend/`. Baca `README.md` dan `DESIGN.md` di folder tersebut. Pertahankan empat menu, navigasi tab, percakapan pribadi dan grup, semua fitur, ID/data-attribute yang digunakan JavaScript, endpoint API, urutan script dan perilaku draft/scroll. Gunakan CSS ringan dan aset lokal; jangan menambah framework atau dependensi berat. Periksa tema terang/gelap, desktop 1024/1280/1440 dan mobile 320/390/430. Jangan mengubah backend, data pengguna atau aturan izin demi perubahan visual.
 
 Ini panduan desain umum, bukan daftar repo/akun pribadi.
 
@@ -47,7 +47,7 @@ Ini panduan desain umum, bukan daftar repo/akun pribadi.
 Dari akar repo, gunakan pemasang atau Docker Compose yang dijelaskan di README utama. Browser mengakses aplikasi melalui backend, sehingga API/login/SSE tetap bekerja. Untuk perubahan frontend pada Docker, build ulang image aplikasi; memasang ulang provider/model tidak diperlukan.
 
 ```bash
-python -m pytest tests/test_frontend_syntax.py tests/test_office_layout.py -q
+python -m pytest tests/test_frontend_syntax.py -q
 ```
 
 Tes sintaks memerlukan Node. Selain tes otomatis, periksa halaman nyata dengan browser: semua menu, scroll, dialog, formulir, tombol, unduhan, karakter, tema dan ukuran layar. Pastikan teks berada di dalam kartu melengkung, kontrol terlihat sebagai tombol, tidak ada overflow horizontal, dan polling tidak menimpa formulir yang sedang diisi.

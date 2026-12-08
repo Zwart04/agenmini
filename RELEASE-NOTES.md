@@ -1,3 +1,11 @@
+# Agen Mini 0.12.0 — local text chat and Rust connections
+
+- The animated workspace is now a persistent text room. Address one bot; private chats stay private. Group replies cannot execute tools.
+- Connect OpenRouter from the web with first-party PKCE, without 9router. One-time code exchange runs in Rust. The provider key stays in server memory; reconnect after restarting. Revoke unwanted keys at OpenRouter.
+- Native local text inference budgets context for small models, keeps the newest request, and rejects incomplete answers. No model weights or additional model daemon in the package. Tool-enabled conversations keep their existing permission gates.
+- Antigravity uses the official `agy acp` runtime, not a gateway account. Old saved accounts are not deleted. Admin configuration is required.
+- Verify downloads against `SHA256SUMS`; back up private data before updating. Platform support and dependencies are in `docs/INSTALL.md`.
+
 # Agen Mini 0.11.4 — small local context and tool selection
 
 Follow-up for direct loopback endpoints.

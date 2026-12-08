@@ -138,7 +138,7 @@ const (
 // usageSupportedProviders mirrors upstream USAGE_SUPPORTED_PROVIDERS
 // (registry features.usage).
 var usageSupportedProviders = []string{
-	"antigravity", "claude", "codebuddy-cn", "codebuddy-intl", "codex",
+	"claude", "codebuddy-cn", "codebuddy-intl", "codex",
 	"commandcode", "deepseek", "gemini-cli", "github", "glm", "glm-cn",
 	"grok-cli", "groq", "kimi", "kiro", "minimax", "minimax-cn", "ollama",
 	"opencode-go", "opencode-zen", "qoder", "qoder-cn", "trae",
@@ -393,6 +393,10 @@ func (h *DashboardHandler) HandleCreateConnection(w http.ResponseWriter, r *http
 
 	if req.Provider == "" {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "missing provider")
+		return
+	}
+	if providers.IsRetiredRoute(req.Provider) {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, providers.ErrRetiredRoute.Error())
 		return
 	}
 	// An id in the body means the caller is editing a known connection; its
@@ -800,6 +804,10 @@ func (h *DashboardHandler) HandleDeleteConnection(w http.ResponseWriter, r *http
 		return
 	}
 
+	if conn, err := h.Repo.GetProviderConnectionByID(id); err != nil || conn == nil {
+		handlerutil.WriteJSONError(w, http.StatusNotFound, "connection not found")
+		return
+	}
 	if err := h.Repo.DeleteProviderConnection(id); err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -840,77 +848,6 @@ func (h *DashboardHandler) HandleGetConnectionModels(w http.ResponseWriter, r *h
 		ID           string          `json:"id"`
 		Name         string          `json:"name"`
 		Capabilities map[string]bool `json:"capabilities,omitempty"`
-	}
-
-	if conn.Provider == "antigravity" {
-		token := connData.AccessToken
-		if token == "" {
-			token = connData.APIKey
-		}
-		if token == "" {
-			handlerutil.WriteJSONError(w, http.StatusUnauthorized, "no valid token found")
-			return
-		}
-		projectID := "antigravity"
-		if connData.ProviderSpecificData != nil {
-			if p, ok := connData.ProviderSpecificData["projectId"].(string); ok && p != "" {
-				projectID = p
-			}
-		}
-		reqPayload, _ := json.Marshal(map[string]any{"project": projectID})
-		headers := map[string]string{
-			"Content-Type":  "application/json",
-			"Authorization": "Bearer " + token,
-			"User-Agent":    "antigravity/ide/2.11.0 darwin/arm64",
-		}
-		status, body, err := validateProbeDo(r.Context(), http.MethodPost, "https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels", headers, reqPayload)
-		if err != nil {
-			handlerutil.WriteJSONError(w, http.StatusBadGateway, "failed to fetch antigravity models: "+err.Error())
-			return
-		}
-		if status != http.StatusOK {
-			handlerutil.WriteJSONError(w, status, fmt.Sprintf("failed to fetch models: %d", status))
-			return
-		}
-		var agResp struct {
-			Models map[string]struct {
-				DisplayName      string `json:"displayName"`
-				SupportsImages   bool   `json:"supportsImages"`
-				SupportsThinking bool   `json:"supportsThinking"`
-				IsInternal       bool   `json:"isInternal"`
-			} `json:"models"`
-		}
-		if err := json.Unmarshal(body, &agResp); err != nil {
-			handlerutil.WriteJSONError(w, http.StatusBadGateway, "invalid JSON from antigravity models")
-			return
-		}
-		var modelsList []modelItem
-		for k, m := range agResp.Models {
-			if m.IsInternal || strings.HasPrefix(k, "chat_") || strings.HasPrefix(k, "tab_") {
-				continue
-			}
-			displayName := m.DisplayName
-			if displayName == "" {
-				displayName = k
-			}
-			modelsList = append(modelsList, modelItem{
-				ID:   k,
-				Name: displayName,
-				Capabilities: map[string]bool{
-					"vision":    m.SupportsImages,
-					"reasoning": m.SupportsThinking,
-				},
-			})
-		}
-		sort.Slice(modelsList, func(i, j int) bool {
-			return modelsList[i].ID < modelsList[j].ID
-		})
-		handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
-			"provider":     conn.Provider,
-			"connectionId": conn.ID,
-			"models":       modelsList,
-		})
-		return
 	}
 
 	if conn.Provider == "gemini-cli" {

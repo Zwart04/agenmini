@@ -125,6 +125,8 @@ class ProviderError(LLMError):
 def online_ready() -> bool:
     base=db.setting('online_base')
     if not base or not db.setting('online_model'):return False
+    from . import router
+    if router.retired_route(db.setting('online_model')) and router.managed_endpoint(base): return False
     if db.setting('online_key'):return True
     return keyless_endpoint(base)
 
@@ -374,6 +376,7 @@ def local_like():
 
 def default_model(backend=None):
     backend = backend or active_backend()
+    if backend == 'openrouter': return db.setting('openrouter_model') or 'openrouter/free'
     return {'router': db.setting('router_last_model') or (db.setting('model') if db.setting('llm_backend')=='router' and not db.setting('model').startswith(('auto:', 'smart')) else ''),
             'auto':'smart',
             'freellmapi': db.setting('freellmapi_model') or 'auto:smart',
@@ -406,7 +409,9 @@ async def chat(messages: list[dict], tools: list[dict] | None = None, model: str
                num_ctx: int | None = None, max_tokens: int | None = None) -> dict:
     """Kembalikan {content, tool_calls, stats}. tool_calls = [{name, arguments}]."""
     if active_backend()=='auto':
-        from . import auto_router,office
+        from . import auto_router,office,router
+        if router.retired_route(model):
+            raise LLMError('Antigravity hanya tersedia melalui ACP, bukan model fallback.')
         routes=await auto_router.candidates(messages);errors=[];emitted=False
         async def token(content):
             nonlocal emitted
@@ -440,11 +445,18 @@ async def chat(messages: list[dict], tools: list[dict] | None = None, model: str
     try:
         busy_path.parent.mkdir(parents=True, exist_ok=True)
         busy_path.write_text(model or "AI")
-        if model == "online" or active_backend() == "online":
-            res = await _chat_online(messages, tools, temperature, fmt, model_override=model if model != "online" else None, max_tokens=max_tokens, on_token=on_token)
+        if active_backend() == 'openrouter':
+            try:
+                res = await _chat_online(messages, tools, temperature, fmt, model_override=model, max_tokens=max_tokens, on_token=on_token)
+            except (ValueError, TypeError, KeyError, IndexError, AttributeError):
+                raise LLMError('Respons OpenRouter tidak valid.') from None
+        elif model == 'online' or active_backend() == 'online':
+            res = await _chat_online(messages, tools, temperature, fmt, model_override=model if model != 'online' else None, max_tokens=max_tokens, on_token=on_token)
         elif active_backend() in ("compatible", "router", "local", "freellmapi"):
             if active_backend() == "router" or (active_backend() == "compatible" and db.setting("compatible_base").rstrip("/") == "http://router:20128/v1"):
                 from . import router
+                if router.retired_route(model):
+                    raise LLMError('Antigravity hanya tersedia melalui ACP, bukan model gateway.')
                 await router.ensure_key()
             res = await _chat_online(messages, tools, temperature, fmt, local=True, model_override=model, max_tokens=max_tokens, on_token=on_token)
         else:
@@ -590,9 +602,18 @@ async def _chat_online(messages, tools, temperature, fmt, local=False, model_ove
         base = free_router.base() + "/v1"
         await free_router.ensure_key()
     key = "" if local and backend == "local" else db.setting("compatible_key" if local else "online_key")
+    if backend == 'openrouter':
+        from . import openrouter_web
+        try: key = openrouter_web.credentials()
+        except ValueError as exc: raise LLMError(str(exc)) from None
+        base = openrouter_web.BASE
     if local and backend == "freellmapi": key = db.setting("freellmapi_key")
     model = model_override if local else (model_override or db.setting("online_model"))
+    if backend == 'openrouter': model = model_override or default_model('openrouter')
     if local and backend == "local": model = db.setting("local_model_id") or "qwenpaw-2b"
+    from . import router
+    if router.retired_route(model) and (backend == 'router' or router.managed_endpoint(base)):
+        raise LLMError('Antigravity hanya tersedia melalui ACP, bukan model gateway. Pilih provider lain.')
     if not (base and model and (local or key or keyless_endpoint(base))):
         raise LLMError("API online belum diatur (Pengaturan → Otak online).")
     msgs, pending = [], []
@@ -666,15 +687,21 @@ async def _chat_online(messages, tools, temperature, fmt, local=False, model_ove
         body["response_format"] = fmt if isinstance(fmt,dict) else {"type": "json_object"}
     # Stream ordinary answers/code so the first real token reaches the UI immediately.
     # Native tool calls retain the complete JSON response before argument validation.
-    if not tools:
+    if not tools and backend != 'openrouter':
         body['stream'] = True
         body['stream_options'] = {'include_usage': True}
     t0 = time.time()
     try:
         for usage_attempt in range(2):
             async with session().post(f"{base}/chat/completions", json=body,
+                                      allow_redirects=False,
                                       headers={"Authorization": f"Bearer {key}"} if key else {},
                                       timeout=aiohttp.ClientTimeout(total=360 if local and backend == 'local' else 180, sock_read=90)) as r:
+                if backend == 'openrouter':
+                    # Never surface a provider error body, transport diagnostic or reflected bearer in chat/logs.
+                    if r.status == 402: raise LLMError('Kredit atau batas biaya OpenRouter tercapai.')
+                    if r.status in (401, 403): raise LLMError('OpenRouter menolak akses. Periksa izin model atau putuskan lalu login ulang.')
+                    if r.status != 200: raise LLMError(f'OpenRouter menolak permintaan (HTTP {r.status}).')
                 if r.status==400 and body.get('stream_options'):
                     rejection=await r.text()
                     if 'stream_options' in rejection or 'include_usage' in rejection:
@@ -703,15 +730,27 @@ async def _chat_online(messages, tools, temperature, fmt, local=False, model_ove
                                 if on_token: await on_token(content)
                     if not parts: raise LLMError('Model tidak mengembalikan teks. Periksa model/provider yang dipilih.')
                     data = {'model':served, 'usage':usage, 'choices':[{'message':{'content':''.join(parts)},'finish_reason':finish_reason}]}
+                    served_model = r.headers.get('X-Routed-Via') or served
+                elif backend == 'openrouter':
+                    # Validate one bounded response before anything reaches the UI, history or tool dispatch.
+                    raw = bytearray()
+                    async for chunk in r.content.iter_chunked(65536):
+                        raw.extend(chunk)
+                        if len(raw) > 1024 * 1024: raise LLMError('Respons OpenRouter terlalu besar.')
+                    data = json.loads(raw)
+                    if not isinstance(data, dict) or not data.get('choices') or json.dumps(key)[1:-1] in json.dumps(data):
+                        raise LLMError('Respons OpenRouter tidak valid.')
+                    served_model = data.get('model') or model
                 else:
                     data = await r.json(content_type=None)
-                served_model = r.headers.get("X-Routed-Via") or data.get("model", "")
+                    served_model = r.headers.get('X-Routed-Via') or data.get('model', '')
             break
     except asyncio.TimeoutError:
         raise LLMError('Model melewati batas waktu. Coba permintaan lebih pendek atau model/API lebih cepat.')
     except LLMError:
         raise
     except Exception as e:
+        if backend == 'openrouter': raise LLMError('Tidak dapat membaca jawaban OpenRouter. Periksa jaringan dan model.') from None
         raise LLMError(f"API gagal: {str(e) or type(e).__name__}")
     if not isinstance(data,dict):raise ProviderError({'error':'invalid provider response'})
     if "choices" not in data and "API key required" in str(data):

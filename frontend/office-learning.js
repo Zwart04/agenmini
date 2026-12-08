@@ -3,7 +3,6 @@ async function loadOfficeLearning(){
  const d=await api('/api/office/learning');officeUsageState=d.usage;
  const fingerprint=JSON.stringify(d);if(fingerprint===officeLearningFingerprint)return;officeLearningFingerprint=fingerprint;
  const l=d.learning,u=d.usage;
- [...l.discussions].reverse().forEach(r=>r.messages.forEach(m=>{if(Date.now()/1000-m.created_at<45)updateOfficeDiscussion(m)}));
  syncField($('#officeIdleMinutes'),l.enabled?String(l.minutes):'0');syncField($('#officeIdleBudget'),l.daily_budget);
  $('#officeLearningState').textContent=l.error?'Diskusi terakhir dijeda: '+l.error:l.enabled?'Aktif · setiap '+l.minutes+' menit saat antrean kosong · tiga jawaban singkat bergiliran.':'Diskusi otomatis dijeda; tombol Diskusi sekarang tetap tersedia.';
  stablePanel($('#officeSuggestions'),l.discussions.map(r=>`<article class="office-suggestion"><div class="row"><b class="grow">${esc(r.topic)}</b><span class="pill">${r.accepted?'Pelajaran disimpan':r.status==='draft'?'Usulan':r.status==='working'?'Berdiskusi':'Dijeda'}</span></div><p>${esc(officeTaskSummary(r.result||'Menunggu jawaban tim…'))}</p><button class="btn sm" data-discussion-read="${r.id}">Baca diskusi</button>${r.status==='draft'&&!r.accepted?`<button type="button" class="btn sm" data-save-lesson="${r.id}">Simpan sebagai pelajaran</button>`:''}</article>`).join('')||'<p class="hint">Saran akan muncul setelah diskusi pertama. Proyek pemilik selalu didahulukan.</p>');

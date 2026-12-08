@@ -1,9 +1,6 @@
 /* Native admin panels. No framework, external font, image bundle or animation loop. */
-const dotShapes=['round','triangle','square','cloud','star','flame'];
-const dotState=(b,t)=>b.status==='working'?({tool:'writing',delegating:'listening',queued:'listening'}[b.phase]||b.phase||'thinking'):({done:'success',failed:'error',waiting:'alert',queued:'listening'})[b.last_status||t?.status]||'idle';
-const officeColors=['#f5ba92','#b1c9e9','#beb2db','#b6d4b4','#e7c578','#dfa6bb'];
 let aiDraftMode=null, aiGeneration=0, logGeneration=0;
-let openedOfficeLog=null,officeRoomFingerprint="",officeTasksFingerprint="",officeLogFingerprint="",officeTimer, aiTimer, oauthFlow=null, oauthTimer, mcpDiscovered=[], editedSkill=null;
+let openedOfficeLog=null,officeTasksFingerprint="",officeLogFingerprint="",officeTimer, aiTimer, oauthFlow=null, oauthTimer, mcpDiscovered=[], editedSkill=null;
 const sayError=e=>toast(e.message || String(e));
 function officeTaskSummary(text){
  const stage=String(text||'').match(/(?:^|\n)Tahap:\s*([^\n]+)/);
@@ -37,7 +34,6 @@ async function loadOffice(){
   clearTimeout(officeTimer);
   try{
     const d=await api('/api/office');
-    renderOfficeScene(d);
     await loadOfficeLearning();
     $('#officeStats').innerHTML=`<b>${d.bots.filter(b=>b.status==='working').length} bot bekerja</b><span>${d.tasks.filter(t=>t.status==='queued').length} tugas menunggu · ${d.bots.length} anggota tim</span><small>Aktivitas langsung dari server</small>`;
     if(typeof loadProjects==='function')await loadProjects();
@@ -66,12 +62,15 @@ async function loadAI(){
   if(generation!==aiGeneration)return;
   const active=settings.llm_backend,mode=aiDraftMode||active;
   $('#connectionSourceRow').classList.toggle('hidden',['auto','local'].includes(mode));
-  if(!['auto','local'].includes(mode))$('#connectionSource').value=['router','freellmapi'].includes(mode)?mode:'online';
+  if(!['auto','local'].includes(mode))$('#connectionSource').value=['router','freellmapi','openrouter'].includes(mode)?mode:'online';
   $('#autoPanel').classList.toggle('hidden',mode!=='auto');
-  $$('[data-mode]').forEach(b=>{b.classList.toggle('selected',b.dataset.mode===(['router','freellmapi','compatible','ollama'].includes(mode)?'online':mode));b.setAttribute('aria-pressed',String(b.dataset.mode===(['router','freellmapi','compatible','ollama'].includes(mode)?'online':mode)))});
+  const cardMode=['router','freellmapi','compatible','ollama','openrouter'].includes(mode)?'online':mode;
+  $$('[data-mode]').forEach(b=>{b.classList.toggle('selected',b.dataset.mode===cardMode);b.setAttribute('aria-pressed',String(b.dataset.mode===cardMode))});
   $('#enableEngine').textContent=mode===active?'Siapkan / perbaiki sumber':'Siapkan '+({auto:'pemilih otomatis',local:'model lokal',router:'gateway OAuth',freellmapi:'gateway lama',online:'API'}[mode]||mode);
   $('#engineGuide').textContent=({auto:'Hubungkan kandidat dahulu, lalu aktifkan Smart Router. Keputusan dan model aktual dicatat pada jawaban.',local:'Klik Siapkan, pilih model yang cocok dengan RAM, tunggu status Siap, lalu Uji koneksi.',router:'Klik Siapkan 9router, tambahkan provider/API key atau login akun, pilih model, lalu Uji koneksi.',freellmapi:'Klik Siapkan FreeLLMAPI, pilih provider dan masukkan API key, pilih model tersedia, lalu Uji koneksi.',online:'Isi URL /v1, API key dan ID model; simpan, lalu Uji koneksi.'})[mode]||'Sumber lama tetap tersimpan. Pilih Otomatis, Model lokal atau AI terhubung untuk menyiapkan koneksi baru.';
   $('#aiMode').textContent=({auto:'Otomatis',router:'AI terhubung',local:'Model lokal',compatible:'API kompatibel',ollama:'Ollama',freellmapi:'AI terhubung',online:'AI terhubung'})[active]||active;
+  if(active==='openrouter')$('#aiMode').textContent='OpenRouter · akun';
+  if(mode==='openrouter'){$('#enableEngine').textContent='Kelola login OpenRouter';$('#engineGuide').textContent='Buka login akun untuk menyambung atau memulihkan sumber sebelumnya.'}
   $('#routerPanel').classList.toggle('hidden',!['router','compatible'].includes(mode));
   $('#freePanel').classList.toggle('hidden',mode!=='freellmapi');
   $('#routerHeading').classList.toggle('hidden',!['router','compatible'].includes(mode));
@@ -83,6 +82,7 @@ async function loadAI(){
   $('#localRuntime [data-section]').classList.toggle('hidden',mode!=='local');
   $('#directApiForm').classList.toggle('hidden',mode!=='online');
   if(mode==='online'){['Url','Key','Model'].forEach((field,i)=>syncField($('#directApi'+field),settings[['online_base','online_key','online_model'][i]]||''));}
+  if(mode==='openrouter')return;
   if(mode==='auto'){await loadAutoRoutes();if(S.view==='ai'&&!document.hidden)aiTimer=setTimeout(()=>loadAI().catch(sayError),10000);return;}
   if(mode==='freellmapi'){await loadFree(generation);if(generation!==aiGeneration)return;if(S.view==='ai'&&!document.hidden)aiTimer=setTimeout(()=>loadAI().catch(sayError),10000);return;}
   if(mode==='online'){$('#routerStatus').textContent='API langsung: atur URL dan kunci di bawah.';return;}
@@ -104,7 +104,7 @@ async function loadAI(){
 }
 $$('[data-mode]').forEach(b=>b.onclick=()=>{aiDraftMode=b.dataset.mode;return loadAI().catch(sayError)});
 $('#connectionSource').onchange=()=>{aiDraftMode=$('#connectionSource').value;return loadAI().catch(sayError)};
-$('#enableEngine').onclick=async()=>{try{const mode=aiDraftMode||(await api('/api/settings')).llm_backend;const d=await api('/api/mode',{method:'POST',body:{mode}});toast(d.message);loadAI()}catch(e){sayError(e)}};
+$('#enableEngine').onclick=async()=>{try{const mode=aiDraftMode||(await api('/api/settings')).llm_backend;if(mode==='openrouter'){const panel=$('#nativeOpenRouter');panel.open=true;panel.querySelector('summary').focus();return}const d=await api('/api/mode',{method:'POST',body:{mode}});toast(d.message);loadAI()}catch(e){sayError(e)}};
 $('#testEngine').onclick=async()=>{const box=$('#engineTest');box.innerHTML='<span class="runtime-spinner"></span> Menunggu jawaban nyata dari model…';try{const mode=aiDraftMode||(await api('/api/settings')).llm_backend;const model=mode==='router'?$('#routerModel').value:mode==='freellmapi'?$('#freeModel').value:'';const d=await api('/api/ai/test',{method:'POST',body:{backend:mode,model}});box.textContent=(d.ok?'✓ Model menjawab benar':'Model menjawab, tetapi pemeriksaan teks belum lulus')+' · '+(d.model||'model belum dilaporkan')+' · '+d.seconds+' dtk'}catch(e){box.textContent='Belum berhasil: '+e.message}};
 $('#routerConnect').onclick=()=>loadAI().catch(sayError);
 $('#useRouterModel').onclick=async()=>{try{await api('/api/router/model',{method:'POST',body:{model:$('#routerModel').value}});clearDraft($('#routerModel'));toast('Model aktif diganti');loadAI()}catch(e){sayError(e)}};
@@ -204,6 +204,7 @@ async function loadBotModelChoices(){const backend=$('#botBackend').value;let mo
  else if(backend==='freellmapi')models=(await api('/api/freellmapi')).models;
  else if(backend==='local')models=(await api('/api/local-models')).models.map(m=>({id:m.id}));
  else if(backend==='online')models=[{id:(await api('/api/settings')).online_model}];
+ else if(backend==='openrouter'){const d=await api('/api/openrouter');if(d.connected)models=[{id:d.model}]}
  $('#botModelChoices').innerHTML=models.filter(m=>m.id).map(m=>`<option value="${esc(m.id)}">${esc(m.name||m.id)}</option>`).join('');
  $('#botModelHint').textContent=backend==='local'?'Semua bot lokal berbagi satu model yang sedang dimuat. Ganti model lokal di Koneksi.':'Pilih model terhubung atau masukkan ID model yang tepat.';
  }catch(e){$('#botModelHint').textContent=e.message}}

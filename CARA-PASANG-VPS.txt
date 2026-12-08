@@ -1,4 +1,4 @@
-AGEN MINI 0.10.1 — UBUNTU/DEBIAN, TANPA OLLAMA
+AGEN MINI — UBUNTU/DEBIAN, TANPA OLLAMA
 
 PASANG BARU ATAU PERBAIKI PEMASANG VERSI LAMA
 Jalankan sebagai root pada VPS milik Anda:
@@ -13,6 +13,9 @@ Pemasang menyiapkan Docker dan dependensi. Ikuti pilihan sandi, swap,
 koneksi AI serta isi awal. Buka TCP 443 di firewall penyedia VPS.
 Buka https://IP-VPS. Instalasi lama mempertahankan sandi, .env, data
  dan model. Jangan hapus instalasi lama sebelum update.
+Build image memakai workspace Rust dan Cargo.lock dari pemasang. Build pertama
+memerlukan internet, ruang disk untuk tahap build dan RAM/swap; compiler tidak
+ikut image runtime. Helper terpasang di /usr/local/libexec/agenmini/ dalam image.
 
 UPDATE
   agen update

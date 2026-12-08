@@ -9,15 +9,44 @@ def host_module():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('go',[False,True])
-async def test_connected_antigravity_alias_and_go_catalog(monkeypatch,go):
+async def test_retired_accounts_and_models_not_candidates(monkeypatch,go):
     async def request(method,path,body=None):
-        if path=='/api/providers':return {'connections':[{'provider':'antigravity','isActive':True,'accessToken':'secret'}]}
-        if path.split('?')[0]=='/api/models':return {'models':[{'id':'ag/gemini-3-flash','owned_by':'antigravity'}]} if go else {'models':[{'provider':'ag','routedModel':'ag/gemini-3-flash','name':'Flash'},{'provider':'ag','routedModel':'ag/image-test'},{'provider':'openai','routedModel':'openai/gpt'}]}
-        if path=='/api/combos':return [] if go else {'combos':[]}
+        if path in ('/api/connections','/api/providers'):
+            rows=[{'provider':'antigravity','accessToken':'private-token'}, {'provider':'gemini-cli'}]
+            return rows if go else {'connections':rows}
+        if path=='/api/models?connected=1':return {'mode':'connected','models':[
+            {'id':'ag/flash','owned_by':'ag'}, {'id':'other','provider':'agy'},
+            {'id':'antigravity/gemini','owned_by':'gc'}, {'id':'old-combo','owned_by':'combo'},
+            {'id':'gc/gemini','owned_by':'gemini-cli'}]}
+        if path=='/api/combos':return [{'name':'old-combo','models':'["ag/flash", "gc/gemini"]'}]
         return {'key':'private-key'}
-    monkeypatch.setattr(router,'request',request)
-    result=await router.state();assert [m['id'] for m in result['models']]==['ag/gemini-3-flash']
-    assert 'private-key' not in json.dumps(result) and 'accessToken' not in json.dumps(result)
+    async def engine():return 'go' if go else 'node'
+    monkeypatch.setattr(router,'request',request);monkeypatch.setattr(router,'engine',engine)
+    result=await router.state()
+    assert [m['id'] for m in result['models']]==['gc/gemini']
+    assert [c['provider'] for c in result['connections']]==['gemini-cli']
+    assert 'antigravity' not in {p['id'] for p in result['provider_catalog']} | set(result['code_providers']) | set(result['api_providers'])
+    assert 'private-key' not in json.dumps(result) and 'private-token' not in json.dumps(result)
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('backend,base,model',[('router','','ag/muse-spark-free'),('online','http://localhost:20128/v1','AGY'),('compatible','http://router:20128/v1','antigravity/flash')])
+async def test_retired_model_refused_before_gateway_dispatch(monkeypatch,backend,base,model):
+    monkeypatch.setattr(db,'setting',lambda key:base if key.endswith('_base') else 'disposable-key')
+    token=llm.backend_context.set(backend)
+    try:
+        with pytest.raises(llm.LLMError,match='ACP'):
+            await llm._chat_online([],None,.2,None,local=backend!='online',model_override=model)
+    finally:llm.backend_context.reset(token)
+
+@pytest.mark.asyncio
+async def test_explicit_retired_auto_model_never_selects_another_backend(monkeypatch):
+    from app import auto_router
+    async def unexpected(*args): pytest.fail('explicit retired selection must not start auto discovery')
+    monkeypatch.setattr(auto_router,'candidates',unexpected)
+    token=llm.backend_context.set('auto')
+    try:
+        with pytest.raises(llm.LLMError,match='ACP'): await llm.chat([],model='agy/flash')
+    finally:llm.backend_context.reset(token)
 
 def test_host_fresh_install_no_fake_login(tmp_path,monkeypatch):
     module=host_module()

@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 
@@ -1102,7 +1103,9 @@ func finalizeModels(data []ModelInfoObject) []ModelInfoObject {
 	if data == nil {
 		return []ModelInfoObject{}
 	}
-	return data
+	return slices.DeleteFunc(data, func(m ModelInfoObject) bool {
+		return providers.IsRetiredRoute(m.ID) || providers.IsRetiredRoute(m.OwnedBy)
+	})
 }
 
 // providerNodePrefixMap maps providerNode.id → its registered display prefix.

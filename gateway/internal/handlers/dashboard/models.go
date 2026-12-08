@@ -9,7 +9,19 @@ import (
 	"strings"
 
 	"9router/proxy/internal/handlerutil"
+	"9router/proxy/internal/providers"
 )
+
+func retiredCustomModel(key, value string) bool {
+	prefix, _, _ := strings.Cut(key, "|")
+	if providers.IsRetiredRoute(prefix) {
+		return true
+	}
+	var item struct {
+		ProviderAlias string `json:"providerAlias"`
+	}
+	return json.Unmarshal([]byte(value), &item) == nil && providers.IsRetiredRoute(item.ProviderAlias)
+}
 
 // HandleGetCustomModels handles GET /api/models/custom.
 // Returns custom models from kv scope customModels.
@@ -21,7 +33,10 @@ func (h *DashboardHandler) HandleGetCustomModels(w http.ResponseWriter, r *http.
 	}
 
 	models := make([]any, 0, len(kv))
-	for _, v := range kv {
+	for key, v := range kv {
+		if retiredCustomModel(key, v) {
+			continue
+		}
 		var item any
 		if err := json.Unmarshal([]byte(v), &item); err == nil {
 			models = append(models, item)
@@ -107,6 +122,10 @@ func (h *DashboardHandler) HandleSaveCustomModel(w http.ResponseWriter, r *http.
 		valStr = string(b)
 	}
 
+	if retiredCustomModel(key, valStr) {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, providers.ErrRetiredRoute.Error())
+		return
+	}
 	if err := h.Repo.SetKV("customModels", key, valStr); err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return

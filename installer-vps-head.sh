@@ -192,7 +192,8 @@ if [[ $(get_env NINE_ROUTER_IMAGE) == agenmini-gateway:local ]]; then
     echo "Mengunduh gateway v__VERSI__ ($GATEWAY_ARCH), memeriksa SHA256 sebelum mengganti binary."
     curl -fL --retry 3 "$GATEWAY_RELEASE/$GATEWAY_ASSET" -o "$TMP/$GATEWAY_ASSET" || fail "Asset gateway belum tersedia: $GATEWAY_RELEASE/$GATEWAY_ASSET. Data lama tetap disimpan; gunakan pemasang release lengkap terbaru."
     curl -fL --retry 3 "$GATEWAY_RELEASE/$GATEWAY_ASSET.sha256" -o "$TMP/$GATEWAY_ASSET.sha256" || fail 'Checksum gateway belum tersedia; binary lama dipertahankan.'
-    (cd "$TMP" && sha256sum -c "$GATEWAY_ASSET.sha256") || fail 'Checksum gateway gagal; binary lama dipertahankan.'
+    EXPECTED=$(awk -v name="$GATEWAY_ASSET" 'NF == 2 && $2 == name {print $1}' "$TMP/$GATEWAY_ASSET.sha256")
+    [[ "$EXPECTED" =~ ^[0-9a-fA-F]{64}$ ]] && [[ "$(sha256sum "$TMP/$GATEWAY_ASSET" | cut -d' ' -f1)" == "${EXPECTED,,}" ]] || fail 'Checksum gateway gagal; binary lama dipertahankan.'
     install -m 755 "$TMP/$GATEWAY_ASSET" gateway/bin/agenmini-gateway.new
     mv gateway/bin/agenmini-gateway.new gateway/bin/agenmini-gateway
     chmod 755 gateway/bin/agenmini-gateway

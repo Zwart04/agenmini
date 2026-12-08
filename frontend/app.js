@@ -112,7 +112,7 @@ function friendlySteps(t) {
 const empty = t => `<div class="r"><div class="grow muted">${t}</div></div>`;
 
 /* ---------- masuk ---------- */
-function showLogin() { $('#app').classList.add('hidden'); $('#login').classList.remove('hidden'); $('#pw').focus() }
+function showLogin() { $('#app').classList.add('hidden'); $('#login').classList.remove('hidden'); resetTeamChat(); $('#pw').focus() }
 $('#loginForm').onsubmit = async e => {
   e.preventDefault(); $('#loginErr').textContent = '';
   try { await api('/api/login', {method: 'POST', body: {password: $('#pw').value}}); $('#pw').value = ''; start() }
@@ -130,6 +130,7 @@ function go(requested) {
   const loaders={office:[loadOffice,loadBots,loadJobs],ai:[loadAI,loadMCP],settings:[loadSettings,loadSkills,loadMem,loadModels]};
   for(const load of loaders[v]||[])load()?.catch(sayError);
   if(typeof selectPageTab==='function')selectPageTab(v,requested);
+  if(v!=='office')syncTeamChat();
 }
 $$('#nav .item').forEach(b => b.onclick = () => go(b.dataset.v));
 const drawerMedia=matchMedia('(max-width:1000px)');
@@ -160,10 +161,10 @@ async function refreshBots() {
   $('#botList').innerHTML = visible.map(b => `<button class="item ${b.id === S.bot?.id && S.view === 'chat' ? 'on' : ''}" data-id="${esc(b.id)}">${av(b)}<span>${esc(b.name)}</span></button>`).join('') + `<button class="item team-shortcut" id="openBotTeam">${ic('users','s')}<span>Tim bot</span><small>${act.length}</small></button>`;
   $$('#botList [data-id]').forEach(x => x.onclick = () => pickBot(x.dataset.id));
   $('#openBotTeam').onclick = () => go('bots');
-  $('#botSelect').innerHTML = visible.map(b => `<option value="${esc(b.id)}" ${b.id === S.bot?.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('') + '<option value="__team__">Tim bot…</option>';
+  $('#botSelect').innerHTML = visible.map(b => `<option value="${esc(b.id)}" ${b.id === S.bot?.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('') + '<option value="__group__">Percakapan grup</option><option value="__team__">Tim bot…</option>';
 }
 $('#botSelect').onchange = e => {
-  if(e.target.value === '__team__'){ e.target.value = S.bot?.id || ''; go('bots'); }
+  if(['__group__','__team__'].includes(e.target.value)){ const page=e.target.value==='__group__'?'office':'bots'; e.target.value = S.bot?.id || ''; go(page); }
   else pickBot(e.target.value);
 };
 function pickBot(id) {
@@ -496,22 +497,24 @@ $('#themeBtn').onclick = () => {
 async function sideStatus() {
   try {
     const s = await api('/api/status');
+    const needsGrant = s.backend==='openrouter'&&!s.runtime?.ready;
     const cls = s.backend==='local'&&!s.runtime?.ready ? (s.runtime?.phase==='failed'?'bad':'busy') : s.backend==='ollama'&&!s.ollama_ok ? 'bad' : s.queue ? 'busy' : 'ok';
     const txt = s.backend==='local' ? 'Lokal · '+(s.runtime?.ready?'siap':s.runtime?.phase==='failed'?'gagal':'belum siap') : s.backend==='ollama'&&!s.ollama_ok ? 'Ollama tidak terhubung' : s.queue ? `Sibuk · ${s.queue} antre` : 'Mode '+s.backend;
-    $('#sideStatus').innerHTML = s.setup_complete===false?'<span class="dot busy"></span>Setup AI belum selesai':`<span class="dot ${cls}"></span>${txt}`;
+    $('#sideStatus').innerHTML = s.setup_complete===false?'<span class="dot busy"></span>Setup AI belum selesai':needsGrant?'<span class="dot bad"></span>OpenRouter · login ulang':`<span class="dot ${cls}"></span>${txt}`;
     $('#sideRam').textContent = `RAM ${(s.ram_used_mb / 1024).toFixed(1)} / ${(s.ram_total_mb / 1024).toFixed(1)} GB · ${s.backend==='local'?s.local_model_name:s.backend==='auto'?'Smart Router':prettyModel(s.active_model||s.model)}`;
     $('#ver').textContent = s.version;
   } catch (e) {}
 }
 function listen() {
   const es = new EventSource('/api/events');
-  es.onmessage = e => { const ev = JSON.parse(e.data); if(ev.type==='activity'&&typeof showActivity==='function')showActivity(ev); if(ev.type==='office_task'&&typeof updateOfficeTask==='function')updateOfficeTask(ev); if(ev.type==='office_discussion'&&typeof updateOfficeDiscussion==='function')updateOfficeDiscussion(ev); if (ev.type === 'notice') { toast(ev.text.slice(0, 90)); if (S.view === 'chat' && ev.bot === S.bot?.id && ev.channel === 'web' && !S.busy) loadChat() } };
+  es.onmessage = e => { const ev = JSON.parse(e.data); if(ev.type==='activity'&&typeof showActivity==='function')showActivity(ev); if (ev.type === 'notice') { toast(ev.text.slice(0, 90)); if (S.view === 'chat' && ev.bot === S.bot?.id && ev.channel === 'web' && !S.busy) loadChat() } };
   es.onerror = () => { es.close(); setTimeout(listen, 10000) };
 }
 
 async function start() {
   try { await api('/api/me') } catch (e) { return }
   $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
+  syncTeamChat();
   await refreshBots(); loadChat(); sideStatus(); setInterval(()=>{if(!document.hidden)sideStatus()}, 15000); listen();
   try { const setup=await api('/api/setup'); $('#setupGuide').classList.toggle('hidden',setup.complete); if(!setup.complete)go('ai'); } catch(e) { toast(e.message); }
 }

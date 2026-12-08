@@ -8,6 +8,7 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+      - run: rustup default stable
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -34,6 +35,15 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "Installer exit $($p.ExitCode)" }
           python windows/check_installed.py $target $exe
           if ($LASTEXITCODE -ne 0) { throw 'Installed integration failed' }
+      - name: Run helpers from extracted portable ZIP
+        shell: pwsh
+        run: |
+          $target = Join-Path $env:RUNNER_TEMP 'portable app'
+          New-Item -ItemType Directory $target | Out-Null
+          tar -xf (Get-Item dist/agenmini-*-windows-x64.zip).FullName -C $target
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Set-Location "$target/server"
+          & "$target/runtime/python.exe" "$env:GITHUB_WORKSPACE/tests/check_native_payload.py" "$target/bin"
       - uses: actions/upload-artifact@v4
         if: github.event.repository.private != true
         with:

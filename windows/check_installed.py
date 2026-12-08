@@ -5,6 +5,8 @@ install=Path(sys.argv[1]);exe=Path(sys.argv[2]);data=Path(os.environ['AGENMINI_D
 server=None
 try:
     python=install/'runtime/python.exe';env=os.environ.copy()
+    probe=Path(__file__).resolve().parents[1]/'tests/check_native_payload.py'
+    subprocess.run([python,probe,install/'bin'],cwd=install/'server',env=env,check=True)
     server=subprocess.Popen([str(python),str(install/'launcher.py'),'--no-browser'],env=env)
     base='http://127.0.0.1:8765'
     for _ in range(90):

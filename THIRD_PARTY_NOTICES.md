@@ -16,6 +16,7 @@ permissions already granted under notices in earlier versions.
 | Provider logos | Upstream artwork/trademarks, [frontend/providers/LICENSE.txt](frontend/providers/LICENSE.txt) |
 | Bundled Python | Python Software Foundation and included third-party notices, [python-build-standalone](https://github.com/astral-sh/python-build-standalone) |
 | Python distributions | Their installed `.dist-info` license/metadata; versions in `requirements.lock` |
+| Rust source builds | Crate versions and checksums in `Cargo.lock`; each dependency retains its own package license |
 | Node.js / MinGit on Windows | Upstream licenses bundled with the respective distributions; versions/digests in `DEPENDENCIES.json` |
 
 External harnesses are separately installed only when selected. They retain

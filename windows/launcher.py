@@ -3,6 +3,7 @@ import os,sys,json,secrets,subprocess,time,webbrowser,ctypes,hashlib
 from pathlib import Path
 
 def main():
+    os.environ.setdefault('AGENMINI_TEAM_CHAT_ENGINE','loopback')
     install=Path(__file__).resolve().parent;data=Path(os.environ.get('AGENMINI_DATA_DIR',Path(os.environ['LOCALAPPDATA'])/'AgenMini'/'data'))
     data.mkdir(parents=True,exist_ok=True);url='http://127.0.0.1:'+os.environ.get('AGENMINI_PORT','8765')
     pidfile=data/'desktop.pid';python=install/'runtime/python.exe'

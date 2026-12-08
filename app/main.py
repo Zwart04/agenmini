@@ -53,6 +53,8 @@ def bootstrap(profile=None):
     except Exception:
         pass
     db.conn()
+    from . import team_chat
+    team_chat.init()
     (config.DATA_DIR / "model-busy").unlink(missing_ok=True)
     (config.DATA_DIR / "task-busy").unlink(missing_ok=True)
     (config.DATA_DIR / "harness-install-busy").unlink(missing_ok=True)

@@ -38,11 +38,6 @@ type OAuthTokenResponse struct {
 // KnownOAuthConfigs maps provider IDs to their OAuth client configuration for token refresh.
 // Client secrets should be set via environment variables.
 var KnownOAuthConfigs = map[string]OAuthClientConfig{
-	"antigravity": {
-		ClientID:     envOr("ANTIGRAVITY_OAUTH_CLIENT_ID", ""),
-		ClientSecret: envOr("ANTIGRAVITY_OAUTH_CLIENT_SECRET", ""),
-		TokenURL:     "https://oauth2.googleapis.com/token",
-	},
 	"xai": {
 		ClientID:     envOr("XAI_OAUTH_CLIENT_ID", "b1a00492-073a-47ea-816f-4c329264a828"),
 		ClientSecret: envOr("XAI_OAUTH_CLIENT_SECRET", ""),
@@ -115,7 +110,6 @@ const TokenRefreshLead = 5 * time.Minute
 // the same table from PROVIDER_OAUTH (open-sse/config/appConstants.js), so
 // these entries are comparable with the registry entry by entry.
 var RefreshLeadMs = map[string]time.Duration{
-	"antigravity": 5 * time.Minute,
 	"claude":      4 * time.Hour,
 	"codex":       10 * time.Minute,
 	"grok-cli":    5 * time.Minute,

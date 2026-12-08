@@ -131,3 +131,62 @@ async def test_native_telegram_model_command_stores_actual_preference(isolated,m
     assert harnesses.chat_model('pi',chat)=='openai/test-model'
     assert await tg.command('123','/model') is True
     assert 'openai/test-model' in sent[-1] and 'Pi' in sent[-1]
+
+
+@pytest.mark.asyncio
+async def test_acp_cannot_install_or_replace_admin_paths(isolated, monkeypatch):
+    for name in ('AGEN_ACP_BIN', 'AGEN_AGY_BIN', 'AGEN_AGY_HOME'):
+        monkeypatch.delenv(name, raising=False)
+    previous = db.setting('harness_mode')
+    with pytest.raises(ValueError, match='Admin'):
+        harnesses.select('agy', install_requested=True)
+    assert db.setting('harness_mode') == previous
+    with pytest.raises(ValueError, match='dipasang admin'):
+        await harnesses.install('agy')
+    assert not harnesses.root().exists()
+    with pytest.raises(ValueError):
+        harnesses.configure('agy', {'command': sys.executable, 'args': ['untrusted'], 'env': {'HOME': '/'}})
+    with pytest.raises(ValueError):
+        harnesses.select_chat_model('agy', {'id': 'any-chat'}, 'other-model')
+    monkeypatch.setenv('AGEN_ACP_BIN', sys.executable)
+    monkeypatch.setenv('AGEN_AGY_BIN', sys.executable)
+    monkeypatch.setenv('AGEN_AGY_HOME', str(config.WORK_DIR))
+    config.WORK_DIR.mkdir(exist_ok=True)
+    assert harnesses.status('agy')['phase'] == 'absent'
+
+
+@pytest.mark.asyncio
+async def test_acp_is_private_per_turn_and_never_returns_logs_or_artifacts(isolated, monkeypatch):
+    home = isolated / 'worker-profile'
+    home.mkdir()
+    for k, v in {'AGEN_ACP_BIN': sys.executable, 'AGEN_AGY_BIN': sys.executable,
+                 'AGEN_AGY_HOME': str(home), 'AGEN_AGY_API_KEY': 'private-key',
+                 'GEMINI_API_KEY': 'unrelated-host-key', 'GH_TOKEN': 'unrelated-token'}.items():
+        monkeypatch.setenv(k, v)
+    harnesses.select('agy', True)
+    db.set_setting('full_access', '1')
+    seen = []
+    events = []
+
+    async def event(kind, text):
+        events.append(text)
+
+    async def fake_bridge(argv, cwd, env, *, input_data, timeout):
+        assert argv == [str(Path(sys.executable).resolve())]
+        assert input_data == 'private\nturn'.encode()
+        assert 'GH_TOKEN' not in env and 'GEMINI_API_KEY' not in env
+        assert env['AGEN_AGY_API_KEY'] == 'private-key'
+        work = Path(cwd)
+        assert not list(work.iterdir()) and work not in seen
+        seen.append(work)
+        (work / 'do-not-publish').write_text('private-key')
+        return (0, 'answer private-key', '') if len(seen) == 1 else (2, '', 'untrusted secret stderr')
+
+    monkeypatch.setattr(harnesses, 'process', fake_bridge)
+    assert await harnesses.run('agy', 'private\nturn', event) == {'text': 'answer *', 'tools': [], 'files': []}
+    with pytest.raises(ValueError, match='Autentikasi') as err:
+        await harnesses.run('agy', 'private\nturn', event)
+    assert all(not work.exists() for work in seen)
+    assert 'secret stderr' not in str(err.value)
+    assert 'private-key' not in json.dumps([events, harnesses.catalogue()])
+    assert not (config.DATA_DIR / 'harness-run-busy').exists()

@@ -881,7 +881,7 @@ class Turn:
         if not answer:
             answer = "Maaf, saya belum menemukan jawabannya."
         meta = {"tools": used, "skills": skill_ids, "seconds": round(time.time() - t0, 1), "stats": stats,
-                "model": model or db.setting("model"), "mode": mode, "files": ctx.attachments, "trace": trace, "tool_failures": failures, "recovered_tools":recovered_tools, "compactions": compactions, "status": "failed" if inference_failed else "partial" if failures else "done"}
+                "model": model or llm.default_model(), "mode": mode, "files": ctx.attachments, "trace": trace, "tool_failures": failures, "recovered_tools":recovered_tools, "compactions": compactions, "status": "failed" if inference_failed else "partial" if failures else "done"}
         mid = db.add_message(chat["id"], "assistant", answer, meta)
         await self.on_event("done", {"text": answer, "message_id": mid, "meta": meta})
 

@@ -1,5 +1,23 @@
 package providers
 
+import (
+	"errors"
+	"strings"
+)
+
+var ErrRetiredRoute = errors.New("Antigravity is not a gateway provider; use ACP")
+
+// IsRetiredRoute reserves the former Antigravity namespace before provider-node,
+// combo and bare-model fallback resolution. Never consume its credentials.
+func IsRetiredRoute(id string) bool {
+	prefix, _, _ := strings.Cut(strings.TrimSuffix(strings.ToLower(strings.TrimSpace(id)), "[1m]"), "/")
+	switch strings.TrimSpace(prefix) {
+	case "ag", "agy", "antigravity", "antigravity-go":
+		return true
+	}
+	return false
+}
+
 // ProviderAliasMap maps short aliases to canonical provider IDs.
 var ProviderAliasMap = map[string]string{
 	"b-ai":           "bai",
@@ -9,7 +27,6 @@ var ProviderAliasMap = map[string]string{
 	"thh":            "tokenharbor",
 	"th":             "tokenharbor",
 	"aai":            "assemblyai",
-	"ag":             "antigravity",
 	"ali":            "alicode",
 	"ali-tp":         "alitp-intl",
 	"alii":           "alicode-intl",

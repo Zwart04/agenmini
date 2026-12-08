@@ -150,7 +150,8 @@ async def chat_model_choices(request):
     from . import harnesses
     if harnesses.external():
         hid=db.setting('harness_mode');model=harnesses.chat_model(hid,chat);row=harnesses.entry(hid)
-        return web.json_response({'runtime':{'id':hid,'name':row['name']},'models':[{'id':model,'name':model or 'Isi ID model runtime'}],'backend':'runtime','model':model,'default_backend':row['name'],'default_model':model})
+        label = 'Bawaan agy' if row.get('kind')=='acp' else model or 'Isi ID model runtime'
+        return web.json_response({'runtime':{'id':hid,'name':row['name']},'models':[{'id':model,'name':label}],'backend':'runtime','model':model,'default_backend':row['name'],'default_model':model})
     backend = request.query.get('backend', chat.get('backend') or '')
     return web.json_response({'models': await chat_models.choices(backend), 'backend': chat.get('backend') or '',
                              'model': (db.setting('local_model_id') if chat.get('backend') == 'local' else chat.get('model')) or '', 'default_backend': bot.get('backend') or db.setting('llm_backend'),
@@ -190,6 +191,11 @@ async def import_save(request):
 async def engine_runtime(request):
     mode = db.setting('llm_backend')
     if mode == 'local': return web.json_response(await runtime_status.state())
+    if mode == 'openrouter':
+        from . import openrouter_web
+        ready = openrouter_web.connected()
+        return web.json_response({'phase': 'ready' if ready else 'stopped', 'ready': ready,
+            'message': 'Sesi tersedia. Uji koneksi untuk memeriksa jawaban nyata.' if ready else 'Sesi berakhir. Login ulang atau pulihkan koneksi sebelumnya.'})
     pending = (config.DATA_DIR / 'runtime-request').exists()
     preparing = (config.DATA_DIR / 'runtime-processing').exists()
     if pending or preparing:
@@ -387,6 +393,8 @@ async def combo(request):
     data = await request.json()
     if not isinstance(data.get('models'), list) or len(data['models']) < 2:
         raise ValueError('Isi minimal dua model untuk fallback.')
+    if router.retired_combos([{'name':str(data.get('name') or ''), 'models':data['models']}]):
+        raise ValueError('Antigravity hanya tersedia melalui ACP, bukan model fallback.')
     result = await router.request('POST', '/api/combos', {'name': data.get('name'), 'models': data['models']})
     return web.json_response({'ok': True})
 
@@ -506,7 +514,7 @@ async def usage_settings(request):
     db.set_setting('office_currency',currency)
     if data.get('model'):
         model=str(data['model']);backend=data.get('backend')
-        if len(model)>200 or backend not in ('local','router','freellmapi','online','compatible','ollama'):raise ValueError('Provider/model belum valid.')
+        if len(model)>200 or backend not in ('local','router','freellmapi','online','openrouter','compatible','ollama'):raise ValueError('Provider/model belum valid.')
         prices={key:float(data[key]) for key in ('input','output')}
         if any(not math.isfinite(v) or v<0 or v>10000 for v in prices.values()):raise ValueError('Tarif harus angka positif dalam USD per 1 juta token.')
         tariffs=usage_meter.tariffs();tariffs[backend+'|'+model]=prices;db.set_setting('model_tariffs',json.dumps(tariffs))
@@ -697,7 +705,7 @@ async def auto_router_settings(request):
 @routes.post('/api/ai/test')
 async def ai_connection_test(request):
     data=await request.json();backend=data.get('backend') or db.setting('llm_backend')
-    if backend not in ('auto','local','router','freellmapi','online'):raise ValueError('Mesin tidak dikenal.')
+    if backend not in ('auto','local','router','freellmapi','online','openrouter'):raise ValueError('Mesin tidak dikenal.')
     token=llm.backend_context.set(backend);started=time.monotonic()
     try:
         result=await llm.chat([{'role':'system','content':'This is a connection instruction-following test. Output only the exact text AGEN_OK. No explanation or formatting.'},{'role':'user','content':'AGEN_OK'}],model=data.get('model') or llm.default_model(backend),max_tokens=256)
@@ -855,6 +863,11 @@ async def setup_done(request):
     from . import harnesses
     selected=data.get('harness', 'none' if data.get('profile')=='blank' else 'assisted')
     harnesses.entry(selected)
+    if choice and choice['backend'] == 'openrouter' and harnesses.external(selected):
+        raise ValueError('OpenRouter memakai harness bawaan, bukan runtime eksternal.')
+    if selected == 'agy':
+        from . import harness_acp
+        harness_acp.require_ready()
     password=data.get('password','')
     if not isinstance(password,str) or (password and (len(password)<8 or len(password)>200 or '\n' in password)):
         raise ValueError('Sandi minimal 8 karakter, maksimal 200.')
@@ -874,6 +887,8 @@ async def setup_done(request):
         from .web import hash_pw
         db.set_setting('web_password_hash',hash_pw(password))
         db.set_setting('session_ver',str(int(db.setting('session_ver') or '1')+1))
+        from . import openrouter_web
+        await openrouter_web.close()
     if db.setting('setup_profile')=='pending':
         profiles.choose(data.get('profile'),data.get('full_access') is True,bot_templates)
         harnesses.select(selected,install_requested=True)

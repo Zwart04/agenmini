@@ -1,8 +1,11 @@
 """Build release assets from tracked source only, never installation data."""
 import hashlib
+import posixpath
+import re
 import subprocess
 import zipfile
 from pathlib import Path
+from urllib.parse import urlsplit
 from build_installer import main, ROOT, private_path
 
 
@@ -22,6 +25,16 @@ def build():
             if not name: continue
             if private_path(name) or (ROOT / name).is_symlink(): raise ValueError('Private/generated path is tracked: ' + name)
             archive.write(ROOT / name, 'agenmini/' + name)
+        # Check the archive itself, not the checkout: a guide may exist locally
+        # but be missing from the tracked-source release (including cutover docs).
+        for guide in ('README.md', 'README.id.md', 'docs/INSTALL.md', 'docs/PROJECT-MAP.md'):
+            member = 'agenmini/' + guide
+            text = archive.read(member).decode('utf-8')
+            for markdown, html in re.findall(r'\]\(([^)\s]+)\)|(?:src|href)="([^"]+)"', text):
+                url = urlsplit(markdown or html)
+                if not (url.scheme or url.netloc) and url.path:
+                    target = posixpath.normpath(posixpath.join(posixpath.dirname(member), url.path))
+                    archive.getinfo(target)
     with zipfile.ZipFile(dist / 'agenmini-frontend.zip', 'w', zipfile.ZIP_DEFLATED) as archive:
         for notice in ('LICENSE','THIRD_PARTY_NOTICES.md'):archive.write(ROOT/notice,notice)
         for name in names:

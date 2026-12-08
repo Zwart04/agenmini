@@ -18,7 +18,6 @@ function renderRuntime(r){
  if(r.phase!=='downloading')$('#runtimeBytes').textContent='';
 }
 function showActivity(ev){
- if(typeof updateOfficePresence==='function')updateOfficePresence(ev);
  if(S.busy&&ev.bot===S.bot?.id&&ev.action){const label=$('#thread .activity-label');if(label)label.textContent=ev.action}
 }
 async function loadChatModels(backend,keep=false){
@@ -28,10 +27,11 @@ async function loadChatModels(backend,keep=false){
   let d=await api('/api/chat-models/'+encodeURIComponent(bot)+(backend===undefined?'':'?backend='+encodeURIComponent(backend)));
   if(S.bot?.id!==bot)return;
   $('#chatBackend').disabled=!!d.runtime;$('#chatBackend').dataset.native=d.runtime?'1':'';
-  if(d.runtime){if(!Array.from($('#chatBackend').options).some(o=>o.value==='runtime'))$('#chatBackend').add(new Option(d.runtime.name+' · CLI asli','runtime'))}else{Array.from($('#chatBackend').options).filter(o=>o.value==='runtime').forEach(o=>o.remove())}
+  const fixed=d.runtime?.id==='agy';$('#chatModelApply').hidden=fixed;
+  const runtimeOption=Array.from($('#chatBackend').options).find(o=>o.value==='runtime');if(d.runtime){const option=runtimeOption||new Option('','runtime');option.textContent=d.runtime.name;if(!runtimeOption)$('#chatBackend').add(option)}else runtimeOption?.remove();
   if(!keep||d.runtime)$('#chatBackend').value=d.backend;
   $('#chatModel').innerHTML=d.models.length?d.models.map(m=>`<option value="${esc(m.id)}" ${m.id===d.model?'selected':''} ${m.fits===false?'disabled':''}>${esc(m.name||m.id)}${m.fits===false?' · RAM kurang':''}</option>`).join(''):'<option value="">'+(backend||d.backend?'Belum ada model tersedia':'Model mengikuti bot')+'</option>';
-  $('#chatModelInfo').textContent=d.runtime?d.runtime.name+' asli · klik Terapkan untuk mengubah ID model.':d.backend?'Pilihan tersimpan untuk percakapan ini.':'Bawaan bot: '+d.default_backend+' · '+d.default_model;
+  $('#chatModelInfo').textContent=fixed?'Model mengikuti konfigurasi agy.':d.runtime?d.runtime.name+' asli · klik Terapkan untuk mengubah ID model.':d.backend?'Pilihan tersimpan untuk percakapan ini.':'Bawaan bot: '+d.default_backend+' · '+d.default_model;
  }catch(e){$('#chatModelInfo').textContent=e.message;$('#chatModel').innerHTML='<option value="">Hubungkan provider di Koneksi</option>'}
 }
 $('#chatBackend').onchange=e=>loadChatModels(e.target.value,true);

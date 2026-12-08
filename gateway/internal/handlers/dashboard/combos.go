@@ -1,11 +1,12 @@
 package dashboard
 
 import (
-	json "encoding/json/v2"
 	"context"
+	json "encoding/json/v2"
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 
@@ -66,6 +67,10 @@ func (h *DashboardHandler) HandleCreateCombo(w http.ResponseWriter, r *http.Requ
 	modelIDs, ok := normalizeComboModelIDs(req.Models)
 	if !ok {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "models must contain valid model IDs")
+		return
+	}
+	if providers.IsRetiredRoute(req.Name) || slices.ContainsFunc(modelIDs, providers.IsRetiredRoute) {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, providers.ErrRetiredRoute.Error())
 		return
 	}
 	modelsJSON := "[]"

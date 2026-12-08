@@ -343,16 +343,16 @@ async def test_python_semantic_syntax_error_cannot_replace_existing_file(monkeyp
 @pytest.mark.asyncio
 async def test_router_retries_other_models_and_preserves_other_providers(monkeypatch):
     async def discover(*a,**kw):
-        return [{'backend':'router','model':m,'ready':True} for m in ('ag/claude-opus','ag/claude-sonnet','ag/gpt','opencode/free-one','opencode/free-two')]
+        return [{'backend':'router','model':m,'ready':True} for m in ('ag/claude-opus','cc/claude-opus','cc/claude-sonnet','cc/claude-haiku','opencode/free-one','opencode/free-two')]
     monkeypatch.setattr(auto_router,'discover',discover)
     monkeypatch.setattr(auto_router,'_cooldown',{})
     routes=await auto_router.candidates([{'role':'user','content':'Implement coding project'}])
     assert len(routes)==4
-    assert {r['model'].split('/')[0] for r in routes}=={'ag','opencode'}
+    assert {r['model'].split('/')[0] for r in routes}=={'cc','opencode'}
     auto_router.failed(routes[0])
     remaining=await auto_router.candidates([{'role':'user','content':'Implement coding project'}])
     assert routes[0]['model'] not in {r['model'] for r in remaining}
-    assert any(r['model'].startswith('ag/') for r in remaining)
+    assert any(r['model'].startswith('cc/') for r in remaining)
 
 
 @pytest.mark.asyncio

@@ -1,6 +1,6 @@
 /* Move nodes once; tab changes preserve forms and live activity. */
 const pageTabs={
- office:[['office','Kantor'],['projects','Tugas'],['bots','Tim bot'],['jobs','Jadwal']],
+ office:[['office','Grup tim'],['projects','Tugas'],['bots','Tim bot'],['jobs','Jadwal']],
  ai:[['ai','AI & model'],['integrations','Akun layanan'],['mcp','MCP']],
  settings:[['settings','Umum'],['skills','Skill'],['memory','Ingatan'],['updates','Update'],['models','Diagnostik']],
 };
@@ -66,7 +66,7 @@ function selectPageTab(parent,requested,restore=true) {
  const id=tabs.some(t=>t[0]===requested)?requested:previous||parent;selectedPageTabs[parent]=id;
  tabs.forEach(([key])=>{ $('#panel-'+key).classList.toggle('hidden',key!==id);const b=$('#tab-'+key);b.setAttribute('aria-selected',String(key===id));b.tabIndex=key===id?0:-1; });
  if(restore)page.scrollTop=panelScroll.get(id)||0;
- if(parent==='office'&&id==='office'&&typeof positionOffice==='function')positionOffice();
+ if(parent==='office')syncTeamChat();
  if(parent==='settings'){if(id==='updates')loadUpdates().catch(sayError);else clearTimeout(updateTimer);}
 }
 start();

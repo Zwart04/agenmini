@@ -166,6 +166,9 @@ func (h *ChatHandler) GetBestConnection(provider string, connectionID string, ex
 }
 
 func (h *ChatHandler) getBestConnection(provider string, connectionID string, excludeIDs []string, model string) (*models.ProviderConnection, *ConnectionData, error) {
+	if providers.IsRetiredRoute(provider) {
+		return nil, nil, providers.ErrRetiredRoute
+	}
 	if model != "" && !h.Repo.IsProviderAvailable(provider, model) {
 		log.Warn("health", "unhealthy provider", "provider", provider, "model", model)
 	}

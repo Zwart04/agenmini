@@ -29,6 +29,15 @@ Agen Mini menawarkan inti bawaan ringan dan distribusi CLI upstream asli yang op
 | [mini-SWE-agent](https://github.com/SWE-agent/mini-swe-agent) | `mini-swe-agent==2.4.6` | Loop shell/model asli; dependensi model Python terpisah |
 | [Gemini CLI](https://github.com/google-gemini/gemini-cli) | `@google/gemini-cli@0.62.0` | API key Gemini; persetujuan native tetap berlaku |
 
+### Antigravity (`agy`): ACP, bukan OAuth gateway
+
+1. Pasang [CLI resmi yang mendukung `agy acp`](https://antigravity.google/docs/ide/extensions/acp/) secara manual. Build klien dengan `cargo build --release --locked -p agenmini-acp`. Tidak ada pemasangan `agy` dari web.
+2. Sebagai admin, siapkan akun kerja dan home privat miliknya; jangan gunakan home pribadi, cache harness, atau ruang kerja proyek. Atur `AGEN_AGY_HOME` ke home itu. Atur `AGEN_ACP_BIN` dan `AGEN_AGY_BIN` ke path absolut di luar home kerja; binari dan direktori induknya tidak boleh dapat diganti oleh akun kerja. Jika memakai container, path tersebut harus terlihat dari dalam container.
+3. Lakukan login dari terminal dengan `agy acp --login` sebagai akun kerja dan dengan `HOME`/`USERPROFILE` menunjuk `AGEN_AGY_HOME`. Alternatif bila didukung versi CLI Anda: konfigurasi `AGEN_AGY_API_KEY` pada lingkungan layanan, bukan di pesan atau argumen. Jangan salin token gateway lama. Untuk mengganti instalasi aktif, cadangkan datanya dahulu.
+4. Di Pengaturan, pilih **Antigravity ACP** lalu simpan. Status binari tersedia bukan bukti login/kuota. Gunakan chat teks langsung, model bawaan `agy`, dan izin runtime eksternal. Grup tidak menjalankan runtime eksternal. Tidak ada fallback ke gateway/model lain jika autentikasi atau handshake gagal.
+
+Klien tidak menyediakan alat filesystem/terminal dan menolak permintaan izin ACP. CLI dijalankan dengan `--sandbox` dan `--disable-telemetry`. Pembatasan terminal tersebut **bukan isolasi seluruh proses**: aturan izin yang sudah ada di profil `agy` masih berlaku. Gunakan akun OS terpisah atau container dengan mount minimal; jangan aktifkan akses penuh jika batas itu tidak sesuai.
+
 Pin upstream disengaja supaya update aplikasi dapat diuji sebelum versi CLI diganti. Ini bukan janji setiap pin selalu versi upstream terbaru. Paket JavaScript memasang Node 24.21.0 privat saat dipilih; npm sistem hanya menjadi bootstrap. Paket Python memakai venv privat; Hermes terbaru memerlukan Python 3.14 dan mendapat interpreter privat melalui uv saat dipilih, tanpa mengganti Python aplikasi. Lisensi upstream tetap berlaku; aplikasi tidak menggandakan semua repo atau fork sebagai paket bawaan.
 
 ## Ringan dan transparan

@@ -175,10 +175,6 @@ var oauthProbeConfigs = map[string]oauthProbeConfig{
 		url: googleUserinfoURL, method: http.MethodGet,
 		authHeader: "Authorization", authPrefix: "Bearer ", refreshable: true,
 	},
-	"antigravity": {
-		url: googleUserinfoURL, method: http.MethodGet,
-		authHeader: "Authorization", authPrefix: "Bearer ", refreshable: true,
-	},
 	"github": {
 		url: "https://api.github.com/user", method: http.MethodGet,
 		authHeader: "Authorization", authPrefix: "Bearer ",
@@ -597,8 +593,8 @@ func (h *DashboardHandler) probeOAuthConnection(ctx context.Context, conn *model
 	}
 
 	switch provider {
-	case "gemini-cli", "antigravity":
-		attempt := probeCloudCodeAssist(ctx, client, provider, accessToken)
+	case "gemini-cli":
+		attempt := probeCloudCodeAssist(ctx, client, accessToken)
 		if attempt.valid {
 			return probeOutcome{valid: true, refreshed: refreshed, tokens: tokens}
 		}
@@ -607,7 +603,7 @@ func (h *DashboardHandler) probeOAuthConnection(ctx context.Context, conn *model
 			if retryTokens == nil || retryTokens.AccessToken == "" {
 				return probeOutcome{message: "Token invalid or revoked"}
 			}
-			retry := probeCloudCodeAssist(ctx, client, provider, retryTokens.AccessToken)
+			retry := probeCloudCodeAssist(ctx, client, retryTokens.AccessToken)
 			if retry.valid {
 				return probeOutcome{valid: true, refreshed: true, tokens: retryTokens}
 			}
@@ -826,15 +822,11 @@ func classifyOAuthProbe(status int, cfg oauthProbeConfig) oauthProbeAttempt {
 }
 
 // probeCloudCodeAssist ports probeCloudCodeAssistAccess.
-func probeCloudCodeAssist(ctx context.Context, client *http.Client, provider, accessToken string) oauthProbeAttempt {
-	userAgent := "google-api-nodejs-client/9.15.1 gemini-cli/0.34.0"
-	if provider == "antigravity" {
-		userAgent = "google-api-nodejs-client/9.15.1 vscode-antigravity/1.107.0"
-	}
+func probeCloudCodeAssist(ctx context.Context, client *http.Client, accessToken string) oauthProbeAttempt {
 	status, body, err := connectionProbeDo(ctx, client, http.MethodPost, cloudCodeAssistProbeURL, map[string]string{
 		"Authorization": "Bearer " + accessToken,
 		"Content-Type":  "application/json",
-		"User-Agent":    userAgent,
+		"User-Agent":    "google-api-nodejs-client/9.15.1 gemini-cli/0.34.0",
 	}, []byte(cloudCodeAssistProbeBody))
 	if err != nil {
 		return oauthProbeAttempt{message: err.Error()}

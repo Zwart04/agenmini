@@ -27,7 +27,7 @@ const manifest={fixture:true,description:'Real application UI with labelled docu
   const detail=await page.locator('#workbench').boundingBox();manifest.screenshots.push({name:'editor-detail.png',width:Math.round(detail.width*2),height:Math.round(detail.height*2),scale:2});
   await page.evaluate(()=>document.documentElement.dataset.theme='light');await snap('workbench-light.png');
   await page.evaluate(()=>document.documentElement.dataset.theme='dark');
-  await goTo('office');await page.waitForSelector('.office-character');await snap('workspace-desktop.png');
+  await goTo('office');await page.waitForSelector('#teamMessages');await snap('workspace-desktop.png');
   await page.evaluate(()=>document.documentElement.dataset.theme='light');await snap('workspace-light.png');
   await page.evaluate(()=>document.documentElement.dataset.theme='dark');
   await goTo('ai');await page.waitForSelector('#providerPicker .provider-card');
@@ -44,6 +44,19 @@ const manifest={fixture:true,description:'Real application UI with labelled docu
   await goTo('settings');await page.evaluate(()=>document.querySelector('#harnessMode').closest('section').scrollIntoView({block:'start'}));await snap('harness-mobile.png');
   await goTo('ai');await page.locator('[data-mode=local]').click();await page.waitForSelector('#localModelCards .model-card');await snap('runtime-mobile.png');
   await goTo('chat');await page.evaluate(()=>toast('Preview notifikasi · perubahan disimpan.'));await snap('toast-mobile.png');
+  // Exercise the shared transcript against this disposable server, never a live owner room.
+  await goTo('office');await page.waitForFunction(()=>document.querySelector('#teamTarget').options.length>1);
+  const member=await page.locator('#teamTarget option').nth(1).textContent();
+  await select('teamTarget',member);
+  const text=`Pesan uji ${Date.now()} <b>teks biasa</b>`;
+  await page.getByLabel('Pesan untuk grup').fill(text);await page.getByRole('button',{name:'Kirim ke grup'}).click();
+  await page.getByRole('log',{name:'Pesan grup'}).getByText(text,{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Kembali ke chat pribadi'}).click();
+  assert(!(await page.locator('#msgs').textContent()).includes(text));
+  await page.reload();await page.waitForFunction(()=>typeof S!=='undefined'&&S.bot);
+  await goTo('office');const row=page.locator('#teamMessages article').filter({hasText:text});
+  await row.waitFor();assert((await row.textContent()).includes('Anda · untuk '+member));assert.equal(await row.locator('b').count(),0);
+  await page.locator('#tab-projects').click();assert(await page.locator('#projectForm').isVisible());
   assert.deepEqual(errors,[]);manifest.errors=errors;
   fs.writeFileSync(path.join(out,'capture.json'),JSON.stringify(manifest,null,2)+'\n');
  }finally{await browser.close()}

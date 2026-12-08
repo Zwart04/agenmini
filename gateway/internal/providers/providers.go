@@ -322,12 +322,6 @@ var KnownProviders = map[string]ProviderConfig{
 		AuthScheme: "bearer",
 		Format:     "gemini-openai",
 	},
-	"antigravity": {
-		BaseURL:    "https://daily-cloudcode-pa.googleapis.com",
-		AuthHeader: "Authorization",
-		AuthScheme: "bearer",
-		Format:     "gemini-native",
-	},
 	"github": {
 		BaseURL:    "https://api.githubcopilot.com/chat/completions",
 		AuthHeader: "Authorization",

@@ -49,6 +49,7 @@ def environment(data):
     if not 1024 <= port <= 65535 or not 1024 <= gateway_port <= 65535 or port == gateway_port:
         raise ValueError('Port desktop/gateway tidak valid.')
     env = os.environ.copy()
+    env.setdefault('AGENMINI_TEAM_CHAT_ENGINE','loopback')
     for name in ('PYTHONPATH','PYTHONHOME'):env.pop(name, None)
     env.update(DATA_DIR=str(data), WEB_HOST='127.0.0.1', WEB_PORT_INTERNAL=str(port),
                WEB_TLS='0', WEB_PASSWORD=secret(data, 'initial-password.txt'),
@@ -89,7 +90,10 @@ def serve(data, env):
     with (data/'desktop.lock').open('a') as lock:
         try:fcntl.flock(lock, fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:return 0
-        (data/'desktop.pid').write_text(json.dumps({'pid':os.getpid(),'start':identity(os.getpid())}))
+        # Only Linux background commands use a /proc-verified PID. The macOS
+        # portable runs in the foreground and stops via Ctrl-C, never PID reuse.
+        if sys.platform.startswith('linux'):
+            (data/'desktop.pid').write_text(json.dumps({'pid':os.getpid(),'start':identity(os.getpid())}))
         children=[]
         def terminate(*_):raise KeyboardInterrupt()
         signal.signal(signal.SIGTERM, terminate)

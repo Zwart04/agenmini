@@ -62,26 +62,10 @@ aside{border-right:1px solid var(--line);background:var(--side)}
 .record-detail-body{padding:24px;max-height:calc(86dvh - 80px);overflow:auto}.detail-text{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.8 inherit;margin:16px 0 24px}
 .toast{max-width:calc(100vw - 32px);border-radius:14px;padding:12px 18px;overflow-wrap:anywhere;box-shadow:0 6px 24px #0002}
 .login-card{max-width:360px;text-align:left}.login-card .logo{margin:0 0 32px;background:transparent;color:var(--text);width:48px;height:48px}.login-card .logo svg{width:36px;height:36px}.login-card h1{font-size:32px;font-weight:500}.login-card p{font-size:14px;line-height:1.7}.login-card .btn{margin-top:4px;min-height:46px}
-/* Workspace overview is a single architectural canvas. */
+/* Workspace header and project panels. */
 .workspace-hero{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:0;margin:0 0 24px;background:transparent;border:0;box-shadow:none}
 .workspace-hero h2{font-size:34px;margin-bottom:10px}.workspace-hero p{font-size:14px;color:var(--muted);margin:0 0 20px}.workspace-summary{background:none;border:0;padding:0;max-width:300px;text-align:right}
 .workspace-summary b{display:block;font-size:18px;font-weight:500}.workspace-summary span{display:block;font-size:12px;margin-top:8px;color:var(--muted)}.workspace-summary small{font-size:10px;color:var(--muted);display:block;margin-top:4px}
-.office-section-heading{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:16px}.office-section-heading h3{margin:0}
-.office-scene{border:0;background:none;border-radius:0;margin:0}.office-wall{display:none}.office-hint{font-size:12px;margin:0 0 20px;color:var(--muted)}
-.office-room{background:var(--scene)!important;border:1px solid var(--line)!important;border-radius:20px!important;margin:0!important;box-shadow:none}
-.office-overview .office-floor{background:var(--scene)}.office-window{display:none}.work-title{display:none}
-.office-overview .office-team-room{background:var(--room);border:1px solid var(--line)!important;border-radius:14px;box-shadow:none}
-.office-team-room>span{font:500 11px/1.5 inherit;color:var(--muted);letter-spacing:0;top:16px;left:16px}.team-room-mark{display:none}
-.office-overview .office-meeting,.office-overview .office-lounge{background:var(--room);border:1px solid var(--line);border-radius:14px;box-shadow:none}
-.office-zone-title{font-size:10px;font-weight:500;color:var(--muted);letter-spacing:.06em}
-.office-worktable{background:var(--furniture);border:0;box-shadow:none;width:70px;height:25px;border-radius:7px}.office-monitor{background:#bfd1ce;border:2px solid #7c9390;width:27px;height:18px;box-shadow:none}.office-keyboard{background:var(--room)}.office-mug{background:#c5bfaf}
-.meeting-table{background:var(--furniture);border:0;box-shadow:none;border-radius:22px}.meeting-table i{background:var(--furniture);border:1px solid var(--line)}.office-sofa{background:var(--furniture);border:0;box-shadow:none}.office-sofa::after{border-color:var(--line)}.office-plant{color:#87a08d;text-shadow:none}
-.office-character{color:var(--text)}.character-name{width:86px;max-width:86px;left:-13px;background:transparent!important;border:0;font-size:10px;font-weight:500;padding:3px;top:83px}.character-activity{width:86px;left:-13px;font-size:9px;color:var(--muted);top:104px}
-.office-creature{box-shadow:inset 0 -3px #00000008;border-radius:45% 48% 40% 44%}.creature-eye::after{display:none}.creature-cheek{opacity:.4}
-.shape-square .office-creature{border-radius:15px}.shape-cloud .office-creature{border-radius:44% 44% 18% 18%}.shape-star .office-creature{border-radius:10px 28px 10px 28px}.shape-flame .office-creature{border-radius:50% 50% 22% 22%;transform-origin:50% 95%}
-.shape-triangle .office-creature{background:none;box-shadow:none}.shape-triangle .office-creature::before{content:'';position:absolute;inset:-3px -2px 0;background:var(--character-color);clip-path:polygon(50% 0,100% 100%,0 100%);border-radius:8px}.shape-triangle .creature-face{top:8px}.shape-triangle .creature-hands{display:none}
-.character-bubble{background:var(--panel);color:var(--text);border:1px solid var(--line);box-shadow:none;font-size:10px;line-height:1.5;z-index:6}
-.office-room .office-character:focus-visible{outline:2px solid var(--text);outline-offset:4px;border-radius:8px}
 .project-section{margin:0}.project-new{border:1px solid var(--line);background:var(--soft);border-radius:16px;padding:24px;margin:20px 0 32px}
 .project-form{display:grid;grid-template-columns:1fr 1fr;gap:20px}.project-form>label:nth-of-type(2),.project-form>.row{grid-column:1/-1}.project-form>label:nth-of-type(3){grid-column:2;grid-row:1}
 .project-card{background:var(--panel);border:1px solid var(--line);padding:24px;border-radius:16px;margin:16px 0}.project-result,.project-current{font-size:13px;line-height:1.7;max-height:96px;overflow:auto}.project-actions{gap:8px;flex-wrap:wrap}.project-evidence{display:block}
@@ -103,7 +87,6 @@ aside{border-right:1px solid var(--line);background:var(--side)}
  .project-form>label:nth-of-type(3){grid-row:auto;grid-column:1}.card,.control-form,.model-card,.account-card,.route-card,.runtime-box,.project-card,.project-new{padding:20px}.group-h,.group-d{padding-inline:20px}.group-b{padding:18px 20px 4px}
  .rows>.r,.group>.rows>.r,#skillList>.r{padding:20px;flex-wrap:wrap}.rows>.r>.grow{min-width:0}.rows>.r>.row{flex-wrap:wrap}#skillList>.r>.grow{flex-basis:100%}#botCards .card{padding:20px}
  .workspace-hero{align-items:flex-start;gap:16px}.workspace-hero p{font-size:13px}.workspace-summary{max-width:128px;padding-top:6px}.workspace-summary b{font-size:14px}.workspace-summary span{font-size:11px;line-height:1.6}.workspace-summary small{display:none}.workspace-hero .btn{font-size:12px}
- .office-section-heading .hint{font-size:10px}.office-room{border-radius:16px!important}.office-hint{font-size:12px}
  .engine-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.engine-cards .btn{padding:16px;min-height:170px}.engine-cards small{font-size:11px}.engine-cards strong{font-size:13px}.engine-actions{padding:20px}
  .chat-model-bar{margin:0 16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;gap:8px}.chat-model-bar label{grid-column:1/-1;width:auto}.chat-model-bar .inp,#chatModel{font-size:16px;max-width:100%;width:100%;min-width:0;min-height:40px}.chat-model-bar .btn{min-height:40px}.chat-model-bar small{grid-column:1/-1;font-size:10px;line-height:1.5}
  #msgs{padding:24px 18px 12px}.thread{gap:24px}.msg.bot .b{font-size:15px;line-height:1.8}.empty{margin:44px auto 28px}.empty h3{font-size:28px}.empty p{font-size:14px}.sugs{flex-direction:column;align-items:center;margin-top:24px}.sugs button{max-width:100%;min-height:44px;font-size:12px}
@@ -114,19 +97,11 @@ aside{border-right:1px solid var(--line);background:var(--side)}
 }
 @media(prefers-reduced-motion:reduce){:root:not([data-motion=on]) *,:root:not([data-motion=on]) *::before,:root:not([data-motion=on]) *::after{animation:none!important;transition:none!important}}
 
-/* Compact screens use a clean roster stage instead of miniature rooms. */
-.compact .office-team-rooms,.compact .office-furniture{display:none}
-.compact:not(.has-side) .office-meeting,.compact:not(.has-side) .office-lounge{display:none}
-.compact .office-meeting,.compact .office-lounge{left:14px;right:14px;bottom:auto}
-.compact .character-name{top:64px;font-size:10px}.compact .character-activity{top:88px;font-size:9px}
-.compact .character-bubble{bottom:116px;left:-15px;width:90px}
-.office-meeting .meeting-table{opacity:.45;pointer-events:none}
-.office-overview{padding:0;border:0;background:none;margin:0}
 .workspace-hero{flex-wrap:nowrap}.workspace-summary{gap:0;width:auto}
 .compact-section{padding:0;margin:0 0 28px;border:0;background:none}
 .compact-section>h4{margin:0 0 16px;font-size:14px;color:var(--muted)}
 .project-new{padding:24px;background:var(--soft);border:1px solid var(--line);margin-top:20px}
-@media(max-width:680px){.workspace-hero{display:grid;grid-template-columns:1fr;gap:16px;margin-bottom:16px}.workspace-summary{display:flex;flex-direction:row;justify-content:flex-start;align-items:center;gap:12px;max-width:none;width:100%;padding:0;text-align:left}.workspace-summary b{font-size:13px;white-space:nowrap}.workspace-summary span{margin:0;font-size:11px}.workspace-hero p{margin-bottom:16px}.workspace-hero .btn{min-height:36px}.project-new{padding:20px}.office-character{min-height:108px}}
+@media(max-width:680px){.workspace-hero{display:grid;grid-template-columns:1fr;gap:16px;margin-bottom:16px}.workspace-summary{display:flex;flex-direction:row;justify-content:flex-start;align-items:center;gap:12px;max-width:none;width:100%;padding:0;text-align:left}.workspace-summary b{font-size:13px;white-space:nowrap}.workspace-summary span{margin:0;font-size:11px}.workspace-hero p{margin-bottom:16px}.workspace-hero .btn{min-height:36px}.project-new{padding:20px}}
 
 .engine-cards{display:grid}.engine-cards .btn{display:flex;flex-direction:column;justify-content:flex-start;flex:none}
 .engine-cards .btn small{display:block;font-weight:400}.engine-cards .engine-badge{display:block;align-self:flex-start;border:0;padding:0;background:none;margin-top:auto}

@@ -77,6 +77,9 @@ func (h *ChatHandler) resolveModelEntry(entry string) *ModelInfo {
 // takes the whole process down with a stack overflow — every single-name hop
 // re-queries the database, so nothing else bounds it.
 func (h *ChatHandler) resolveModelEntryGuarded(entry string, visiting map[string]bool) *ModelInfo {
+	if providers.IsRetiredRoute(entry) {
+		return nil
+	}
 	if !strings.Contains(entry, "/") {
 		if h.Repo == nil || visiting[entry] {
 			return nil
@@ -125,32 +128,7 @@ func (h *ChatHandler) resolveModelEntryGuarded(entry string, visiting map[string
 		}
 	}
 
-	provider = routeModelToOwningProvider(provider, model)
 	return &ModelInfo{Provider: provider, Model: model}
-}
-
-// museSparkOwners are the providers whose upstream registry actually serves the
-// muse-spark family. Upstream open-sse registry lists these ids only under
-// opencode-zen / opencode-go, never under antigravity.
-var museSparkOwners = []string{"opencode", "opencode-go", "opencode-zen"}
-
-// routeModelToOwningProvider corrects a model requested under a provider that
-// does not serve it, so callers that reuse a dashboard-assigned prefix (e.g.
-// "ag/muse-spark-1.3-contributor-free" copied from a combo) reach the executor
-// that owns the model instead of failing upstream with 404/403.
-func routeModelToOwningProvider(provider, model string) string {
-	if provider != "antigravity" && provider != "antigravity-go" {
-		return provider
-	}
-	if !strings.Contains(model, "muse-spark") {
-		return provider
-	}
-	for _, owner := range museSparkOwners {
-		if _, ok := providers.KnownProviders[owner]; ok {
-			return owner
-		}
-	}
-	return provider
 }
 
 // flattenComboModels recursively expands combo-name entries into concrete
@@ -165,6 +143,9 @@ func (h *ChatHandler) flattenComboModels(models []string) ([]string, error) {
 	var walk func([]string) error
 	walk = func(ms []string) error {
 		for _, m := range ms {
+			if providers.IsRetiredRoute(m) {
+				return providers.ErrRetiredRoute
+			}
 			if !strings.Contains(m, "/") {
 				if seen[m] {
 					log.Warn("combo", "cyclic combo reference detected, skipping", "combo", m)
@@ -180,9 +161,15 @@ func (h *ChatHandler) flattenComboModels(models []string) ([]string, error) {
 						delete(seen, m)
 						continue
 					}
+					return fmt.Errorf("invalid model list for combo %s", m)
 				}
-				if aliasTarget, err := h.Repo.GetModelAlias(m); err == nil && aliasTarget != "" && strings.Contains(aliasTarget, "/") {
-					m = aliasTarget
+				if aliasTarget, err := h.Repo.GetModelAlias(m); err == nil && aliasTarget != "" {
+					if providers.IsRetiredRoute(aliasTarget) {
+						return providers.ErrRetiredRoute
+					}
+					if strings.Contains(aliasTarget, "/") {
+						m = aliasTarget
+					}
 				}
 			}
 			if len(out) == 0 || out[len(out)-1] != m {
@@ -226,6 +213,9 @@ func (h *ChatHandler) resolveModel(modelStr string) (*ModelInfo, error) {
 	}
 	// Strip [1m] context marker before resolution (PR #3691)
 	modelStr = stripModelContextMarker(modelStr)
+	if providers.IsRetiredRoute(modelStr) {
+		return nil, providers.ErrRetiredRoute
+	}
 
 	// 1. Standard format: "provider/model"
 	if strings.Contains(modelStr, "/") {
@@ -254,7 +244,6 @@ func (h *ChatHandler) resolveModel(modelStr string) (*ModelInfo, error) {
 				}
 			}
 		}
-		provider = routeModelToOwningProvider(provider, model)
 		return &ModelInfo{Provider: provider, Model: model}, nil
 	}
 
@@ -262,6 +251,9 @@ func (h *ChatHandler) resolveModel(modelStr string) (*ModelInfo, error) {
 	if h.Repo != nil {
 		aliasTarget, err := h.Repo.GetModelAlias(modelStr)
 		if err == nil && aliasTarget != "" {
+			if providers.IsRetiredRoute(aliasTarget) {
+				return nil, providers.ErrRetiredRoute
+			}
 			if strings.Contains(aliasTarget, "/") {
 				parts := strings.SplitN(aliasTarget, "/", 2)
 				prefix := parts[0]
@@ -326,6 +318,9 @@ func (h *ChatHandler) resolveModel(modelStr string) (*ModelInfo, error) {
 					if firstInfo != nil {
 						firstInfo.ComboModels = flattened
 						strat, sticky, judge := h.resolveComboRouting(combo.Name, combo.Strategy)
+						if providers.IsRetiredRoute(judge) {
+							return nil, providers.ErrRetiredRoute
+						}
 						firstInfo.Strategy = strat
 						firstInfo.StickyLimit = sticky
 						firstInfo.JudgeModel = judge
@@ -333,10 +328,11 @@ func (h *ChatHandler) resolveModel(modelStr string) (*ModelInfo, error) {
 					}
 				}
 			}
+			return nil, fmt.Errorf("could not resolve combo: %s", modelStr)
 		}
 	}
 
-	// 3.5 Check if it's a bare provider alias (e.g., "ag" -> "antigravity")
+	// 3.5 Check if it's a bare provider alias.
 	// Check custom prefix provider nodes first for bare alias
 	if info := h.resolvePrefixProvider(modelStr, ""); info != nil {
 		return info, nil

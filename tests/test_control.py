@@ -292,8 +292,8 @@ async def test_project_approval_preview_and_decision(monkeypatch,allow,outcome,e
 async def test_router_quota_is_shown_without_exposing_token_or_hiding_catalog(monkeypatch):
     import time
     async def upstream(method,path,body=None):
-        if path=='/api/providers':return {'connections':[{'id':'quota','provider':'antigravity','isActive':True,'testStatus':'active','accessToken':'PRIVATE_FIXTURE','lastError':'QUOTA_EXHAUSTED PRIVATE_FIXTURE','modelLock_real-model':time.time()+3600}]}
-        if path.split('?')[0]=='/api/models':return {'models':[{'id':'ag/real-model','provider':'antigravity'},{'id':'ag/other-model','provider':'antigravity'}]}
+        if path=='/api/providers':return {'connections':[{'id':'quota','provider':'gemini-cli','isActive':True,'testStatus':'active','accessToken':'PRIVATE_FIXTURE','lastError':'QUOTA_EXHAUSTED PRIVATE_FIXTURE','modelLock_real-model':time.time()+3600}]}
+        if path.split('?')[0]=='/api/models':return {'models':[{'id':'gc/real-model','provider':'gemini-cli'},{'id':'gc/other-model','provider':'gemini-cli'}]}
         return {'combos':[]}
     monkeypatch.setattr(router,'request',upstream)
     old=db.setting('compatible_key');db.set_setting('compatible_key','TEST_KEY')

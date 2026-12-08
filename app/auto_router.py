@@ -78,6 +78,7 @@ async def candidates(messages):
     selected=[];counts={};providers={}
     for row in rows:
         key=row['backend'];provider=(key,row.get('provider') or row['model'].split('/')[0])
+        if key=='router' and (router.retired_route(row['model']) or router.retired_route(provider[1])):continue
         limit=4 if key=='router' else 2 if key=='freellmapi' else 1
         if counts.get(key,0)>=limit or cooling(row):continue
         if key=='router' and providers.get(provider,0)>=2:continue

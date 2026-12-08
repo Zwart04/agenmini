@@ -111,6 +111,7 @@ func (h *ChatHandler) adapterConfig(cap string, pools map[string]any) adapterEnt
 	if entry.Enabled && len(entry.Models) == 0 {
 		entry.Models = []string{defaultAdapterFallbackModel}
 	}
+	entry.Models = slices.DeleteFunc(entry.Models, providers.IsRetiredRoute)
 	return entry
 }
 

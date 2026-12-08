@@ -5,6 +5,8 @@ Periksa SHA256 dengan Get-FileHash di PowerShell, lalu jalankan pemasang.
 Pemasang memasang aplikasi per pengguna, shortcut Start Menu, pilihan shortcut
 desktop dan pilihan mulai saat login. Ini installer, bukan aplikasi portable.
 Python, Node dan MinGit dibundel; tidak memerlukan pemasangan Python terpisah.
+Helper agenmini-oauth.exe, agenmini-acp.exe dan agenmini-chat.exe ada di bin\
+di samping server\, baik pada hasil instalasi maupun ZIP. Rust tidak diperlukan.
 
 Jalankan Agen Mini dari Start Menu. Kata sandi awal ditampilkan pada dialog
 pertama dan disimpan privat di %LOCALAPPDATA%\AgenMini\data\initial-password.txt.

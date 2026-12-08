@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+umask 077
+root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
+case "${1:-serve}" in
+  serve|password|--version|version) ;;
+  *) echo 'Usage: ./agenmini [serve|password|--version]. Stop with Ctrl-C.' >&2; exit 2 ;;
+esac
+export AGENMINI_DATA_DIR="${AGENMINI_DATA_DIR:-$HOME/Library/Application Support/AgenMini}"
+exec "$root/runtime/bin/python3" -E -s "$root/launcher.py" "${1:-serve}"

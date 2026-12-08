@@ -13,9 +13,10 @@ jobs:
           - os: ubuntu-24.04-arm
             arch: arm64
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - run: rustup default stable
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -43,6 +44,17 @@ jobs:
       - name: Test Arch package using pacman
         if: matrix.arch == 'amd64'
         run: docker run --rm -v "$PWD:/src:ro" -v "$PWD/dist:/dist:ro" archlinux:base bash /src/linux/check_package.sh arch
+      - name: Run helpers from relocated portable archive
+        run: |
+          mkdir "$RUNNER_TEMP/portable"
+          tar -xzf dist/*-linux-*.tar.gz -C "$RUNNER_TEMP/portable"
+          cd "$RUNNER_TEMP/portable/opt/agenmini/server"
+          ../runtime/bin/python3 "$GITHUB_WORKSPACE/tests/check_native_payload.py" ../bin
+      - name: Run ARM64 VPS image on native hardware
+        if: matrix.arch == 'arm64'
+        run: |
+          docker build --build-arg CHROMIUM=0 -t agenmini-arm64 .
+          docker run --rm -v "$PWD/tests/check_native_payload.py:/tmp/check.py:ro" agenmini-arm64 python /tmp/check.py /usr/local/libexec/agenmini
       - uses: actions/upload-artifact@v4
         if: github.event.repository.private != true
         with:

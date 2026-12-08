@@ -2,6 +2,7 @@
 import asyncio, json, os, re, shutil, signal, sys, time, uuid, venv
 from pathlib import Path
 from . import config, db
+from . import harness_acp
 
 # Fixed distributions only. A request cannot choose a URL, executable or install arguments.
 CATALOG = [
@@ -16,6 +17,7 @@ CATALOG = [
  dict(id='aider', name='Aider', description='Pair programming asli berbasis berkas dan Git; dependensi Python terpisah.', kind='pip', package='aider-chat==0.86.2', version='0.86.2', bin='aider', source='https://github.com/Aider-AI/aider', keys=['OPENAI_API_KEY','OPENAI_API_BASE','ANTHROPIC_API_KEY','OPENROUTER_API_KEY']),
  dict(id='mini', name='mini-SWE-agent', description='Loop coding Bash asli yang kecil; paket model tetap memakai dependensi Python.', kind='pip', package='mini-swe-agent==2.4.6', version='2.4.6', bin='mini', source='https://github.com/SWE-agent/mini-swe-agent', keys=['OPENAI_API_KEY','OPENAI_API_BASE','ANTHROPIC_API_KEY','OPENROUTER_API_KEY']),
  dict(id='gemini', name='Gemini CLI', description='CLI resmi Google, model Gemini melalui API key.', kind='npm', package='@google/gemini-cli', version='0.62.0', bin='gemini', source='https://github.com/google-gemini/gemini-cli', keys=['GEMINI_API_KEY']),
+ harness_acp.ROW,
 ]
 _tasks = {}
 _run_lock = asyncio.Lock()
@@ -68,6 +70,7 @@ def write_state(hid, phase, message):
 
 def status(hid):
     row=entry(hid)
+    if row.get('kind')=='acp':return harness_acp.status()
     if not row.get('kind'):return {'phase':'builtin','message':'Tersedia tanpa pemasangan tambahan.'}
     state=json.loads(db.setting('runtime_status_'+hid) or '{}')
     marker=location(hid)/'ready.json'
@@ -99,6 +102,7 @@ def catalogue():
 
 def configure(hid, data):
     row=entry(hid)
+    if row.get('kind')=='acp':raise ValueError('Konfigurasi agy hanya oleh admin pada host, bukan melalui web.')
     if _run_lock.locked():raise ValueError('Tunggu tugas runtime selesai sebelum mengubah kredensial.')
     if not row.get('kind'):raise ValueError('Harness bawaan tidak memerlukan konfigurasi CLI.')
     old=settings(hid);env=dict(old.get('env',{}))
@@ -116,11 +120,13 @@ def configure(hid, data):
 
 
 def chat_model(hid, chat):
+    if hid=='agy':return ''  # Session uses the admin's agy profile, never a web model override.
     return db.setting('runtime_model:'+hid+':'+str(chat['id'])) or settings(hid).get('model','')
 
 
 def select_chat_model(hid, chat, model):
     entry(hid)
+    if hid=='agy':raise ValueError('Mode ACP memakai model bawaan profil agy.')
     if not isinstance(model,str) or not re.fullmatch(r'[A-Za-z0-9_./:@+\-]{1,200}',model):raise ValueError('ID model runtime tidak valid.')
     if _run_lock.locked():raise ValueError('Tunggu tugas runtime selesai sebelum mengganti model.')
     db.set_setting('runtime_model:'+hid+':'+str(chat['id']),model)
@@ -141,7 +147,7 @@ def environment(base, hid, credentials=False, dependencies=None):
     return env
 
 
-async def process(argv, cwd, env, timeout=900, pulse=None, memory_mb=512, on_line=None):
+async def process(argv, cwd, env, timeout=900, pulse=None, memory_mb=512, on_line=None, *, input_data=None):
     """No shell; bounded output/lifetime. All Unix third-party code runs unprivileged."""
     options={};job=None
     if os.name=='nt':options['creationflags']=0x08000000
@@ -154,7 +160,8 @@ async def process(argv, cwd, env, timeout=900, pulse=None, memory_mb=512, on_lin
             if os.geteuid()==0:
                 os.setgroups([]);os.setgid(config.KERJA_GID);os.setuid(config.KERJA_UID)
         options['preexec_fn']=child
-    proc=await asyncio.create_subprocess_exec(*map(str,argv),cwd=cwd,env=env,stdin=asyncio.subprocess.DEVNULL,stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.PIPE,**options)
+    stdin=asyncio.subprocess.PIPE if input_data is not None else asyncio.subprocess.DEVNULL
+    proc=await asyncio.create_subprocess_exec(*map(str,argv),cwd=cwd,env=env,stdin=stdin,stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.PIPE,**options)
     if os.name=='nt':
         from .windows_execution import Job
         try:job=Job(proc.pid,memory_mb)
@@ -192,16 +199,22 @@ async def process(argv, cwd, env, timeout=900, pulse=None, memory_mb=512, on_lin
     readers=[asyncio.create_task(read(proc.stdout,True)),asyncio.create_task(read(proc.stderr))]
     try:
         async with asyncio.timeout(timeout):
+            if input_data is not None:
+                proc.stdin.write(input_data)
+                try:await proc.stdin.drain()
+                except (BrokenPipeError,ConnectionResetError):pass
+                finally:proc.stdin.close()
             out,err=await asyncio.gather(*readers);await proc.wait()
             if exhausted:raise ValueError('Runtime dihentikan: pemakaian RAM proses melebihi '+str(memory_mb)+' MB.')
             return proc.returncode,out,err
     finally:
         ticker.cancel()
-        if proc.returncode is None:
-            if os.name=='nt':proc.kill()
-            else:
-                try:os.killpg(proc.pid,signal.SIGKILL)
-                except ProcessLookupError:pass
+        if os.name=='nt':
+            if proc.returncode is None:proc.kill()
+        elif proc.returncode is None or input_data is not None:
+            # ACP may have finished before its descendants; reap the whole session.
+            try:os.killpg(proc.pid,signal.SIGKILL)
+            except ProcessLookupError:pass
         if job:job.close()
         for reader in readers:reader.cancel()
         await asyncio.gather(ticker,*readers,return_exceptions=True)
@@ -236,6 +249,7 @@ def cli(hid, base=None):
 
 
 async def install(hid):
+    if hid=='agy':raise ValueError('agy harus dipasang admin. Tidak ada unduhan otomatis.')
     row=entry(hid);base=owned(location(hid));stage=base/'releases'/uuid.uuid4().hex[:16];success=False
     async with _install_lock:
         busy=config.DATA_DIR/'harness-install-busy';busy.write_text(hid)
@@ -310,8 +324,9 @@ async def install(hid):
 def select(hid, install_requested=False):
     row=entry(hid)
     if _run_lock.locked():raise ValueError('Tunggu tugas runtime selesai sebelum mengganti harness.')
+    if row.get('kind')=='acp':harness_acp.require_ready()
     db.set_setting('harness_mode',hid)
-    if row.get('kind') and install_requested and status(hid)['phase']!='installed':
+    if row.get('kind') not in (None,'acp') and install_requested and status(hid)['phase']!='installed':
         if not (_tasks.get(hid) and not _tasks[hid].done()):
             write_state(hid,'queued','Menunggu giliran pemasangan.');_tasks[hid]=asyncio.create_task(install(hid))
     return catalogue()
@@ -361,15 +376,18 @@ def answer(hid, output):
 
 async def run(hid, prompt, on_event, actor=None, model=None):
     row=entry(hid)
-    if status(hid)['phase']!='installed':raise ValueError('Runtime belum terpasang. Buka Pengaturan → Harness.')
+    if status(hid)['phase']!='installed':raise ValueError(harness_acp.SETUP if hid=='agy' else 'Runtime belum terpasang. Buka Pengaturan → Harness.')
     if db.setting('full_access')!='1':raise ValueError('Runtime asli mempunyai alat sendiri. Aktifkan akses penuh secara sadar pada Pengaturan sebelum menjalankannya; izin alat Agen Mini tidak berlaku pada CLI eksternal.')
-    cfg=settings(hid)
-    if model:cfg={**cfg,'model':model}
-    if not cfg.get('model') and hid!='dsh':raise ValueError('Isi ID model runtime di Pengaturan → Harness.')
-    if not any(v for k,v in cfg.get('env',{}).items() if 'KEY' in k):raise ValueError('Simpan API key runtime di Pengaturan → Harness. Login host tidak diwariskan.')
     if _run_lock.locked() or any(not task.done() for task in _tasks.values()):raise ValueError('Runtime sedang mengerjakan atau memasang tugas lain. Coba setelah selesai.')
     async with _run_lock:
         if len(prompt)>24000:raise ValueError('Konteks runtime terlalu panjang. Mulai percakapan baru atau ringkas pesan.')
+        if row.get('kind')=='acp':
+            if model:raise ValueError('Mode ACP memakai model bawaan profil agy.')
+            return await harness_acp.run(prompt,on_event,process)
+        cfg=settings(hid)
+        if model:cfg={**cfg,'model':model}
+        if not cfg.get('model') and hid!='dsh':raise ValueError('Isi ID model runtime di Pengaturan → Harness.')
+        if not any(v for k,v in cfg.get('env',{}).items() if 'KEY' in k):raise ValueError('Simpan API key runtime di Pengaturan → Harness. Login host tidak diwariskan.')
         base=location(hid);work=owned(config.WORK_DIR/('runtime-'+hid));env=environment(base,hid,True);started=time.time();used=[]
         if work.is_symlink() or not work.resolve().is_relative_to(config.WORK_DIR.resolve()):raise ValueError('Workspace runtime keluar folder kerja.')
         await on_event('status','Menjalankan '+row['name']+' asli…')

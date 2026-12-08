@@ -73,7 +73,6 @@ var visionProviders = map[string]bool{
 	"anthropic":   true,
 	"claude":      true,
 	"gemini":      true,
-	"antigravity": true,
 	"xai":         true,
 	"mistral":     true,
 	"groq":        true,
@@ -86,7 +85,6 @@ var pdfProviders = map[string]bool{
 	"anthropic":   true,
 	"claude":      true,
 	"gemini":      true,
-	"antigravity": true,
 }
 
 // modelHasCapability checks if a model (from a "provider/model" entry) supports

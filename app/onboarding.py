@@ -35,24 +35,31 @@ def plan(data):
         model=data.get('model')
         if not isinstance(model,str) or not model.strip():raise ValueError('Hubungkan provider lalu pilih model dahulu.')
         return {'source':source,'backend':'router','model':model,'settings':{'router_last_model':model,'model':model}}
+    if method == 'openrouter' and source == 'online':
+        from . import openrouter_web
+        openrouter_web.credentials()
+        return {'source': source, 'backend': 'openrouter', 'model': db.setting('openrouter_model'), 'settings': {}}
     if method!='direct':raise ValueError('Pilih cara menghubungkan AI.')
     url=endpoint(data.get('url',''),local=source=='local')
     model=data.get('model')
     key=data.get('api_key','')
     if not isinstance(model,str) or not 1<=len(model.strip())<=200 or any(ord(c)<32 for c in model):raise ValueError('Isi ID model dari server/provider.')
     if not isinstance(key,str) or len(key)>8192 or '\n' in key or '\r' in key:raise ValueError('API key tidak valid.')
+    from . import router
+    if router.retired_route(model) and router.managed_endpoint(url):raise ValueError('Antigravity hanya tersedia melalui ACP, bukan model gateway.')
     return {'source':source,'backend':'online','model':model.strip(),'settings':{'online_base':url,'online_key':key,'online_model':model.strip()}}
 
 
 def fingerprint():
     backend=db.setting('llm_backend')
     fields=['llm_backend','online_base','online_key','online_model'] if backend=='online' else ['llm_backend','router_last_model','compatible_key'] if backend=='router' else ['llm_backend','local_model_id']
+    if backend == 'openrouter': fields = ['llm_backend', 'openrouter_model']
     return hashlib.sha256(json.dumps([db.setting(k) for k in fields]).encode()).hexdigest()
 
 
 def apply(choice):
     from . import runtime_status
-    if not choice.get('already_preparing'):
+    if choice['backend'] != 'openrouter' and not choice.get('already_preparing'):
         runtime_status.request('local' if choice['backend']=='local' else 'api', choice['model'] if choice['backend']=='local' else None)
     for key,value in choice['settings'].items():db.set_setting(key,value)
     db.set_setting('llm_backend',choice['backend'])
@@ -65,6 +72,7 @@ def apply(choice):
 
 def verified(backend,model):
     expected=db.setting('online_model') if backend=='online' else db.setting('router_last_model') if backend=='router' else db.setting('local_model_id')
+    if backend == 'openrouter': expected = db.setting('openrouter_model')
     if backend==db.setting('llm_backend') and model==expected and db.setting('setup_connection_pending')==fingerprint():
         db.set_setting('setup_complete','1')
         db.set_setting('setup_connection_verified',fingerprint())

@@ -1,3 +1,9 @@
+# Validasi Agen Mini 0.12.0
+
+Uji CPU dengan `agenmini-chat`, llama.cpp b12144, Qwen3.5 0.8B Q4_K_M (SHA256 `fb044e93939a70469c905781334f5de1e6c8b608ced6cbc8c9249bd4127d9526`), tiga thread dan konteks 2048. Model menyalin ID acak enam karakter secara persis (26 token prompt, lima token keluaran, 0,48 detik) dan menjawab `9 + 8` dengan `17` (26 token prompt, tiga token keluaran, 0,38 detik). Durasi tidak mencakup memuat bobot. Ini smoke test instruksi pendek, bukan bukti peningkatan kecerdasan atau perbandingan dengan model besar.
+
+Browser desktop dan viewport mobile: sesi pemilik memulai login, menerima tautan OpenRouter PKCE S256, lalu membatalkan alur. Tidak memakai akun provider atau kredit nyata. Biner Linux x64 release untuk OAuth, ACP, dan chat berjumlah 6.623.416 byte; angka ini tidak mencakup aplikasi lama, gateway atau bobot model.
+
 # Validasi Agen Mini 0.10.3
 
 ## Editor model lokal, 23 Oktober 2026

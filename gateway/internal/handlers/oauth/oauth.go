@@ -16,6 +16,7 @@ import (
 	"9router/proxy/internal/db"
 	"9router/proxy/internal/handlerutil"
 	"9router/proxy/internal/log"
+	"9router/proxy/internal/providers"
 )
 
 // OAuthHandler handles OAuth token import and social auth exchange endpoints.
@@ -34,6 +35,10 @@ func (h *OAuthHandler) HandleOAuthImport(w http.ResponseWriter, r *http.Request)
 	provider := r.PathValue("provider")
 	if provider == "" {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "missing provider")
+		return
+	}
+	if providers.IsRetiredRoute(provider) {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, providers.ErrRetiredRoute.Error())
 		return
 	}
 

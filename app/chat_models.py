@@ -1,7 +1,7 @@
 """Validated conversation model preferences shared by web and Telegram."""
 from . import db, llm, local_models, router, free_router, config, office, runtime_status
 
-BACKENDS = ('', 'auto', 'local', 'router', 'freellmapi', 'online')
+BACKENDS = ('', 'auto', 'local', 'router', 'freellmapi', 'online', 'openrouter')
 
 
 def effective(bot, chat):
@@ -17,8 +17,13 @@ async def choices(backend):
     if backend == 'auto': return [{'id':'smart','name':'Smart · router Agen Mini'}]
     if backend == 'router': return (await router.state())['models']
     if backend == 'freellmapi': return await free_router.models()
+    if backend == 'openrouter':
+        from . import openrouter_web
+        return [{'id': llm.default_model(backend), 'name': llm.default_model(backend)}] if openrouter_web.connected() else []
     if backend == 'online':
-        return [{'id': db.setting('online_model'), 'name': db.setting('online_model')}] if db.setting('online_model') else []
+        model = db.setting('online_model')
+        if router.retired_route(model) and router.managed_endpoint(db.setting('online_base')): return []
+        return [{'id':model, 'name':model}] if model else []
     return [{'id': m['id'], 'name': m['name'], 'fits': m['fits']} for m in local_models.catalogue()['models']]
 
 
@@ -40,11 +45,12 @@ async def select(chat, backend, model=''):
     # Schedule host services before committing preferences. An existing request must not be overwritten.
     target_engine = backend or (db.bot(chat['bot_id']) or {}).get('backend') or db.setting('llm_backend')
     changed = old_engine != target_engine
-    if needs_local or repair_local or changed:
+    prepare = needs_local or repair_local or (changed and target_engine != 'openrouter')
+    if prepare:
         runtime_status.request({'router':'api', 'freellmapi':'free'}.get(target_engine, target_engine), model if backend == 'local' else None)
     if needs_local: db.set_setting('local_model_id', model)
     db.run('UPDATE chats SET backend=?,model=? WHERE id=?', (backend, model, chat['id']))
-    return {'backend': backend, 'model': model, 'message': 'Model percakapan disimpan.' + (' VPS menyiapkan layanan; ikuti status di Koneksi.' if needs_local or repair_local or changed else '')}
+    return {'backend': backend, 'model': model, 'message': 'Model percakapan disimpan.' + (' VPS menyiapkan layanan; ikuti status di Koneksi.' if prepare else '')}
 
 
 def engines():

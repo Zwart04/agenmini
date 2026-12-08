@@ -11,20 +11,25 @@ from pathlib import Path
 from . import db, llm
 
 _key_lock = asyncio.Lock()
-PROVIDER_ALIASES = {'antigravity':'ag','claude':'cc','gemini-cli':'gc','github':'gh','codex':'cx','opencode':'oc'}
+PROVIDER_ALIASES = {'claude':'cc','gemini-cli':'gc','github':'gh','codex':'cx','opencode':'oc'}
+
+def retired_route(value):
+    if not isinstance(value, str): return False
+    prefix = value.strip().lower().removesuffix('[1m]').partition('/')[0].strip()
+    return prefix in ('ag', 'agy', 'antigravity', 'antigravity-go')
 
 def provider_id(value):
     return PROVIDER_ALIASES.get(value, value)
 
 DEVICE_PROVIDERS = ['github', 'kiro', 'kimi', 'kilocode', 'codebuddy-cn', 'codebuddy-intl',
                     'qoder', 'qoder-cn', 'grok-cli', 'muse', 'glm']
-CODE_PROVIDERS = ['codex', 'claude', 'gemini-cli', 'antigravity', 'iflow']
+CODE_PROVIDERS = ['codex', 'claude', 'gemini-cli', 'iflow']
 API_PROVIDERS = ['openai', 'anthropic', 'gemini', 'deepseek', 'openrouter', 'groq', 'mistral', 'xai']
 PROVIDER_CATALOG = json.loads(Path(__file__).with_name('provider-catalog.json').read_text(encoding='utf-8'))
 PROVIDER_ALIASES.update({p['id']:p.get('alias',p['id']) for p in PROVIDER_CATALOG})
 API_PROVIDERS = sorted(set(API_PROVIDERS) | {p['id'] for p in PROVIDER_CATALOG if p['category'] in ('apikey','freeTier','webCookie') or p['id']=='cursor' or 'apikey' in p.get('authModes',[]) or p.get('noAuth')})
 GO_DEVICE_PROVIDERS = [p for p in DEVICE_PROVIDERS if p != 'glm'] + ['kimi-coding','freebuff']
-GO_CODE_ROUTES = {'codex':'pkce','claude':'pkce','xai':'pkce','gitlab':'pkce','gemini-cli':'authcode','iflow':'authcode','antigravity':'antigravity','cline':'cline','xiaomi-mimo':'xiaomi-mimo','trae':'trae','windsurf':'windsurf','zed':'zed','kimchi':'kimchi'}
+GO_CODE_ROUTES = {'codex':'pkce','claude':'pkce','xai':'pkce','gitlab':'pkce','gemini-cli':'authcode','iflow':'authcode','cline':'cline','xiaomi-mimo':'xiaomi-mimo','trae':'trae','windsurf':'windsurf','zed':'zed','kimchi':'kimchi'}
 _engine_cache = None
 _engine_at = 0
 
@@ -38,6 +43,7 @@ async def engine():
     return _engine_cache
 
 async def oauth_begin(provider, redirect):
+    if retired_route(provider): raise ValueError('Antigravity hanya tersedia melalui ACP.')
     kind=await engine()
     device=provider in (GO_DEVICE_PROVIDERS if kind=='go' else DEVICE_PROVIDERS)
     from urllib.parse import quote
@@ -54,6 +60,7 @@ async def oauth_begin(provider, redirect):
 
 async def oauth_exchange(flow, payload):
     provider=flow['provider']
+    if retired_route(provider): raise ValueError('Antigravity hanya tersedia melalui ACP.')
     if flow.get('engine')=='go':
         if provider=='freebuff':
             return await request('POST','/api/oauth/freebuff/poll',{k:flow['data'].get(k) for k in ('fingerprintId','fingerprintHash','expiresAt')})
@@ -65,6 +72,19 @@ async def oauth_exchange(flow, payload):
 
 def base():
     return (os.environ.get('ROUTER_BASE') or ('http://router:20128' if Path('/.dockerenv').exists() else 'http://127.0.0.1:20128')).rstrip('/')
+
+
+def managed_endpoint(url):
+    from urllib.parse import urlsplit
+    try:
+        endpoint, configured = urlsplit(url), urlsplit(base())
+        host = (endpoint.hostname or '').rstrip('.')
+        if host in ('localhost', '127.0.0.1', '::1', 'router', 'host.docker.internal') and endpoint.port == 20128:
+            return True
+        return ((endpoint.scheme, host, endpoint.port) == (configured.scheme, configured.hostname, configured.port)
+                and (endpoint.path.rstrip('/') + '/').startswith(configured.path.rstrip('/') + '/'))
+    except ValueError:
+        return False
 
 
 def headers():
@@ -137,6 +157,30 @@ async def keyless_models():
     return list(_keyless_catalog)
 
 
+def retired_combos(combos):
+    # Older engines return member objects; Go stores a JSON-encoded list.
+    members = {}
+    for combo in combos:
+        values = combo.get('models') or []
+        if isinstance(values, str):
+            try: values = json.loads(values)
+            except ValueError: values = []
+        ids = set()
+        for value in values or []:
+            if isinstance(value, str): ids.add(value)
+            elif isinstance(value, dict):
+                full = value.get('fullModel')
+                if not full and isinstance(value.get('provider'), str) and isinstance(value.get('model'), str):
+                    full = value['provider'] + '/' + value['model']
+                if not full: full = value.get('id') or value.get('model')
+                if isinstance(full, str): ids.add(full)
+        members[combo['name']] = ids
+    blocked = {name for name, ids in members.items() if retired_route(name) or any(map(retired_route, ids))}
+    while indirect := {name for name, ids in members.items() if name not in blocked and ids & blocked}:
+        blocked.update(indirect)
+    return blocked
+
+
 async def state():
     await ensure_key()
     kind=await engine()
@@ -145,6 +189,7 @@ async def state():
     # Only expose safe fields; upstream fields can change between releases.
     connections=[]
     for c in (providers if isinstance(providers,list) else providers.get('connections',[])):
+        if retired_route(c.get('provider')): continue
         row={k:c.get(k) for k in ('id','provider','name','email','isActive','testStatus','expiresAt')}
         error=str(c.get('lastError') or '')[:500]
         for key,value in c.items():
@@ -162,9 +207,13 @@ async def state():
     connected = {provider_id(c['provider']) for c in connections if c.get('isActive') not in (False,0)}
     catalogue=models.get('models', models.get('data',[]))
     available=[]
+    combo_rows = combos if isinstance(combos,list) else combos.get('combos', [])
+    blocked_combos = retired_combos(combo_rows)
     for m in catalogue:
         mid=m.get('routedModel') or m.get('fullModel') or m.get('id')
+        if mid in blocked_combos: continue
         provider=provider_id(m.get('provider') or m.get('owned_by') or (mid or '').split('/')[0])
+        if any(retired_route(m.get(k)) for k in ('provider','owned_by','id','fullModel','routedModel')): continue
         keyless = models.get('mode') == 'connected' and not any(provider_id(c['provider']) == provider for c in connections)
         if mid and (provider in connected or keyless) and not any(word in mid.lower() for word in ('image','tts','embedding','audio','veo','video')):
             available.append({'id':mid,'name':m.get('name') or m.get('model') or mid,'ready':keyless or any(c['available'] and not model_locked(c,mid) for c in connections if provider_id(c['provider'])==provider), 'provider':provider, 'keyless':keyless})
@@ -184,9 +233,9 @@ async def state():
         if key not in seen:
             seen.add(key);unique.append(row)
     available=unique
-    available += [{'id': c['name'], 'name': c['name'] + ' (fallback)'} for c in (combos if isinstance(combos,list) else combos.get('combos', []))]
-    kind=await engine()
-    return {'connections': connections, 'models': available, 'active_model': db.setting('model'),
+    available += [{'id': c['name'], 'name': c['name'] + ' (fallback)'} for c in combo_rows if c['name'] not in blocked_combos]
+    active = db.setting('model')
+    return {'connections': connections, 'models': available, 'active_model': '' if retired_route(active) or active in blocked_combos else active,
             'device_providers': GO_DEVICE_PROVIDERS if kind=='go' else DEVICE_PROVIDERS,
             'code_providers': list(GO_CODE_ROUTES) if kind=='go' else CODE_PROVIDERS,
             'api_providers': API_PROVIDERS, 'provider_catalog': PROVIDER_CATALOG, 'engine':kind,
